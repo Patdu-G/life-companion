@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { GAB, MOM, startAccount } from '../../supabase/testAccount'
-import type { Server, TableName } from './sync'
+import { GAB, MOM, SAM, startAccount } from '../../supabase/testAccount'
+import type { FamilyServer, Server, TableName } from './sync'
 
 // Two devices share one account: a real local Postgres that ran supabase/setup.sql.
 const saved = new Map<string, string>()
@@ -9,20 +9,29 @@ vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, se
 let account: Awaited<ReturnType<typeof startAccount>>
 let online = true
 
-function serverFor(user: string): Server {
+const familyFor = (user: string): FamilyServer => ({
+  members: async () => {
+    if (!online) throw new Error('offline')
+    return (await account.as(user, 'select user_id, family_id, name from members order by joined_at')).rows as never
+  },
+  rename: (name) => account.as(user, 'update members set name = $1 where user_id = $2', [name, user]),
+  items: (familyId) => serverFor(user, 'family_id', familyId),
+})
+
+function serverFor(user: string, column = 'user_id', owner = user): Server {
   const reach = () => { if (!online) throw new Error('offline') }
   return {
     async pull(table, { at, id }, limit) {
       reach()
-      const { rows } = await account.as(user, `select to_jsonb(t) as row from ${table} t where (synced_at, id) > ($1::timestamptz, $2::uuid) order by synced_at, id limit ${limit}`, [at, id])
+      const { rows } = await account.as(user, `select to_jsonb(t) as row from ${table} t where (synced_at, id) > ($1::timestamptz, $2::uuid) and ${column} = '${owner}' order by synced_at, id limit ${limit}`, [at, id])
       return rows.map((r) => r.row) as never
     },
     async push(table, rows) {
       reach()
-      const columns = [...Object.keys(rows[0]), 'user_id'].join()
+      const columns = [...Object.keys(rows[0]), column].join()
       const set = columns.split(',').filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join()
       const { rows: out } = await account.as(user, `insert into ${table} as t (${columns}) select ${columns} from jsonb_populate_recordset(null::${table}, $1::jsonb) on conflict (id) do update set ${set} returning to_jsonb(t) as row`,
-        [JSON.stringify(rows.map((r) => ({ ...r, user_id: user })))])
+        [JSON.stringify(rows.map((r) => ({ ...r, [column]: owner })))])
       return out.map((r) => r.row) as never
     },
   }
@@ -32,10 +41,11 @@ async function device(name: string, user = GAB) {
   saved.set('life-companion:database', name)
   vi.resetModules()
   const data = await import('./db')
-  const { syncEntries, hasUnsent } = await import('./sync')
+  const { syncEntries, syncFamily, readFamily, hasUnsent } = await import('./sync')
+  const home = await import('./home')
   const backup = await import('./backup')
   const server = serverFor(user)
-  return { ...data, backup, server, hasUnsent, sync: (use = server) => syncEntries(use) }
+  return { ...data, backup, home, readFamily, syncHome: (name: string) => syncFamily(familyFor(user), { id: user, name }), server, hasUnsent, sync: (use = server) => syncEntries(use) }
 }
 
 const DAY = '2026-12-23'
@@ -45,7 +55,7 @@ let laptop: typeof phone
 beforeAll(async () => { account = await startAccount() }, 60_000)
 beforeEach(async () => {
   online = true
-  await account.pg.exec('truncate tasks, plans, subjects, deadlines, notes, entries, goals')
+  await account.pg.exec('truncate tasks, plans, subjects, deadlines, notes, entries, goals, families, members, items, join_tries cascade')
   phone = await device(`phone-${++run}`)
   laptop = await device(`laptop-${run}`)
 })
@@ -263,4 +273,90 @@ test("another person's account gets none of it", async () => {
   await phone.saveEntry(DAY, { text: 'Private' })
   await phone.sync(); await mom.sync()
   expect(await mom.db.entries.count()).toBe(0)
+})
+
+const LIST = 'groceries'
+/** Gab and Mom in one family, each on their own phone. */
+async function household() {
+  const mom = await device(`mom-${run}`, MOM)
+  await account.as(GAB, `select start_family('Gab')`)
+  const code = (await account.as(GAB, 'select code from family_code()')).rows[0].code
+  await account.as(MOM, `select join_family('${code}', 'Mom')`)
+  await phone.syncHome('Gab')
+  await mom.syncHome('Mom')
+  return mom
+}
+const shown = async (on: typeof phone) => (await on.home.listItems(LIST)).map((i) => [i.title, i.amount, i.addedBy, i.tickedBy])
+
+test('the family shares one grocery list, and nothing else', async () => {
+  const mom = await household()
+  expect((await mom.readFamily())?.members.map((m) => m.name)).toEqual(['Gab', 'Mom'])
+  await phone.saveEntry(DAY, { mood: 2, text: 'Private' })
+  await phone.home.addItem(LIST, 'Rice', '5 kg', GAB)
+  await phone.sync(); await phone.syncHome('Gab'); await mom.sync(); await mom.syncHome('Mom')
+  expect(await shown(mom)).toEqual([['Rice', '5 kg', GAB, null]])
+  expect(await text(mom)).toEqual([])
+  const [rice] = await mom.home.listItems(LIST)
+  await mom.home.changeItem(rice.id, { tickedBy: MOM })
+  await mom.syncHome('Mom'); await phone.syncHome('Gab')
+  expect(await shown(phone)).toEqual([['Rice', '5 kg', GAB, MOM]])
+  expect(await phone.hasUnsent()).toBe(false)
+  const { rows } = await account.pg.query('select count(*)::int as n from entries')
+  expect(rows).toEqual([{ n: 1 }])
+})
+
+test('cleared groceries are remembered for everyone, and adding one again makes no copy', async () => {
+  const mom = await household()
+  await phone.home.addItem(LIST, 'Rice', '', GAB)
+  await later()
+  await phone.home.addItem(LIST, 'Eggs', '', GAB)
+  const [rice] = await phone.home.listItems(LIST)
+  await phone.home.changeItem(rice.id, { tickedBy: GAB })
+  const ids = await phone.home.clearTicked(LIST)
+  expect(ids).toEqual([rice.id])
+  await phone.syncHome('Gab'); await mom.syncHome('Mom')
+  expect(await shown(mom)).toEqual([['Eggs', '', GAB, null]])
+  expect((await mom.home.boughtBefore(LIST)).map((i) => i.title)).toEqual(['Rice'])
+  expect(await mom.home.addItem(LIST, ' rice ', '2 kg', MOM)).toBe(true)
+  expect(await mom.home.addItem(LIST, 'Rice', '', MOM)).toBe(false)
+  await mom.syncHome('Mom'); await phone.syncHome('Gab')
+  expect(await shown(phone)).toEqual([['Eggs', '', GAB, null], ['rice', '2 kg', MOM, null]])
+  expect(await phone.db.items.count()).toBe(2)
+  expect(await phone.home.boughtBefore(LIST)).toEqual([])
+})
+
+test('the list works offline in the shop and catches up later', async () => {
+  const mom = await household()
+  await phone.home.addItem(LIST, 'Rice', '', GAB)
+  await phone.syncHome('Gab'); await mom.syncHome('Mom')
+  online = false
+  const [rice] = await mom.home.listItems(LIST)
+  await mom.home.changeItem(rice.id, { tickedBy: MOM })
+  await phone.home.addItem(LIST, 'Soap', '', GAB)
+  await expect(mom.syncHome('Mom')).rejects.toThrow()
+  expect(await mom.hasUnsent()).toBe(true)
+  online = true
+  await mom.syncHome('Mom'); await phone.syncHome('Gab'); await mom.syncHome('Mom')
+  for (const on of [phone, mom]) expect(await shown(on)).toEqual([['Soap', '', GAB, null], ['Rice', '', GAB, MOM]])
+})
+
+test('someone removed loses the list on their phone but keeps their own entries', async () => {
+  const mom = await household()
+  await mom.saveEntry(DAY, { mood: 4, text: 'Mine' })
+  await phone.home.addItem(LIST, 'Rice', '', GAB)
+  await phone.syncHome('Gab'); await mom.syncHome('Mom')
+  await account.as(GAB, `select leave_family('${MOM}')`)
+  await mom.home.addItem(LIST, 'Not sent', '', MOM)
+  await mom.syncHome('Mom')
+  expect(await mom.readFamily()).toBeNull()
+  expect(await mom.db.items.count()).toBe(0)
+  expect(await text(mom)).toEqual(['Mine'])
+  expect(await shown(phone)).toHaveLength(1)
+  // Joining a different family starts with that family's list only.
+  await account.as(SAM, `select start_family('Sam')`)
+  const code = (await account.as(SAM, 'select code from family_code()')).rows[0].code
+  await account.as(MOM, `select join_family('${code}', 'Mom')`)
+  await mom.syncHome('Mama')
+  expect((await mom.readFamily())?.members.map((m) => m.name)).toEqual(['Sam', 'Mama'])
+  expect(await shown(mom)).toEqual([])
 })

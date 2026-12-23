@@ -88,7 +88,7 @@ export function BackupPage() {
       <Card>
         <h2 className="text-heading">Save a copy</h2>
         <p className="mt-1 text-muted">You get one file with everything you've written. Open it any time to read it, even without the app.</p>
-        <p className="mt-2 text-muted">Anyone who has the file can read it, so keep it somewhere private.</p>
+        <p className="mt-2 text-muted">Anyone who has the file can read it, so keep it somewhere private. Lists you share in Home aren't in it.</p>
         <Button className="mt-3" onClick={save}>Save a backup</Button>
         <p className="mt-2 text-center text-caption text-muted">{last ? `Last saved on this device: ${formatFullDay(last, today)}` : 'Not saved on this device yet'}</p>
         {saveError && <ErrorText>{saveError}</ErrorText>}

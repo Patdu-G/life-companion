@@ -140,3 +140,139 @@ begin
     execute format('create index if not exists %I on public.%I (user_id, synced_at)', name || '_changes', name);
   end loop;
 end $$;
+
+-- The family group and what it shares. Everything above stays private to each person.
+-- Each person is in one family at most. The one who joined first looks after the code.
+create table if not exists public.families (
+  id uuid primary key default gen_random_uuid(),
+  code text unique,
+  code_until timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.members (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  family_id uuid not null references public.families (id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 60),
+  joined_at timestamptz not null default clock_timestamp()
+);
+create index if not exists members_family on public.members (family_id, joined_at);
+
+-- Codes someone tried, so nobody can keep guessing.
+create table if not exists public.join_tries (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  tried_at timestamptz not null default clock_timestamp()
+);
+create index if not exists join_tries_user on public.join_tries (user_id, tried_at);
+
+-- Shared items. list says which list one is on. on_list is false for things bought before, kept for adding again.
+create table if not exists public.items (
+  id uuid primary key,
+  family_id uuid not null references public.families (id) on delete cascade,
+  list text not null check (char_length(list) <= 100),
+  title text not null check (char_length(title) <= 200),
+  amount text not null default '' check (char_length(amount) <= 100),
+  on_list boolean not null default true,
+  added_by uuid,
+  ticked_by uuid,
+  created_at timestamptz not null,
+  updated_at timestamptz not null,
+  deleted_at timestamptz,
+  synced_at timestamptz not null default now()
+);
+create index if not exists items_changes on public.items (family_id, synced_at);
+
+-- security definer lets these look past the table rules, so each one checks who is asking.
+create or replace function public.my_family() returns uuid
+language sql stable security definer set search_path = '' as $$
+  select family_id from public.members where user_id = (select auth.uid())
+$$;
+
+create or replace function public.looks_after_family() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select user_id from public.members where family_id = public.my_family() order by joined_at, user_id limit 1) = (select auth.uid()), false)
+$$;
+
+create or replace function public.start_family(my_name text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare made uuid;
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if public.my_family() is not null then return; end if;
+  insert into public.families default values returning id into made;
+  insert into public.members (user_id, family_id, name) values (auth.uid(), made, my_name);
+end $$;
+
+-- Eight letters and numbers, without the ones that look alike. A code works for 7 days.
+create or replace function public.family_code(make_new boolean default false) returns table (code text, code_until timestamptz)
+language plpgsql security definer set search_path = '' as $$
+declare
+  letters constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  random bytea := uuid_send(gen_random_uuid());
+  made text := '';
+  place int;
+begin
+  if not public.looks_after_family() then raise exception 'Only the person who looks after the family can see the code'; end if;
+  foreach place in array array[0, 1, 2, 3, 4, 5, 10, 11] loop
+    made := made || substr(letters, get_byte(random, place) % 32 + 1, 1);
+  end loop;
+  update public.families f set code = made, code_until = now() + interval '7 days'
+    where f.id = public.my_family() and (make_new or f.code is null or f.code_until < now());
+  return query select f.code, f.code_until from public.families f where f.id = public.my_family();
+end $$;
+
+-- Says 'joined', 'wrong' (or expired), 'wait' after 10 wrong codes in an hour, or 'already'.
+create or replace function public.join_family(family_code text, my_name text) returns text
+language plpgsql security definer set search_path = '' as $$
+declare found uuid;
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if public.my_family() is not null then return 'already'; end if;
+  -- One try at a time for each person, so many at once can't slip past the limit.
+  perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text, 0));
+  delete from public.join_tries where user_id = auth.uid() and tried_at < now() - interval '1 hour';
+  if (select count(*) from public.join_tries where user_id = auth.uid()) >= 10 then return 'wait'; end if;
+  select f.id into found from public.families f
+    where f.code = regexp_replace(upper(family_code), '[^A-Z0-9]', '', 'g') and f.code_until > now();
+  if found is null then
+    insert into public.join_tries (user_id) values (auth.uid());
+    return 'wrong';
+  end if;
+  insert into public.members (user_id, family_id, name) values (auth.uid(), found, my_name);
+  delete from public.join_tries where user_id = auth.uid();
+  return 'joined';
+end $$;
+
+-- Leaves the family, or removes someone when the person who looks after it asks.
+-- The old code stops working, so they can't come back with it. An empty family is deleted with its lists.
+create or replace function public.leave_family(who uuid default auth.uid()) returns void
+language plpgsql security definer set search_path = '' as $$
+declare mine uuid := public.my_family();
+begin
+  if mine is null then return; end if;
+  if who <> auth.uid() and not public.looks_after_family() then raise exception 'Only the person who looks after the family can remove someone'; end if;
+  -- Locked so two people leaving at once can't both think the other one is still there.
+  perform 1 from public.families where id = mine for update;
+  delete from public.members where user_id = who and family_id = mine;
+  update public.families set code = null, code_until = null where id = mine;
+  delete from public.families f where f.id = mine and not exists (select 1 from public.members m where m.family_id = mine);
+end $$;
+
+alter table public.families enable row level security;
+alter table public.join_tries enable row level security;
+alter table public.members enable row level security;
+alter table public.items enable row level security;
+revoke all on public.families, public.join_tries, public.members, public.items from anon, authenticated;
+grant select, update (name) on public.members to authenticated;
+grant select, insert, update on public.items to authenticated;
+
+drop policy if exists "See your family" on public.members;
+create policy "See your family" on public.members for select to authenticated using (family_id = (select public.my_family()));
+drop policy if exists "Change your own name" on public.members;
+create policy "Change your own name" on public.members for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+drop policy if exists "Only your family" on public.items;
+create policy "Only your family" on public.items for all to authenticated using (family_id = (select public.my_family())) with check (family_id = (select public.my_family()));
+create or replace trigger keep_newest before insert or update on public.items for each row execute function public.keep_newest();
+
+revoke all on function public.my_family(), public.looks_after_family(), public.start_family(text), public.family_code(boolean), public.join_family(text, text), public.leave_family(uuid) from public, anon;
+grant execute on function public.my_family(), public.looks_after_family(), public.start_family(text), public.family_code(boolean), public.join_family(text, text), public.leave_family(uuid) to authenticated;

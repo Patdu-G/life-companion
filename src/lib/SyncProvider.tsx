@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { supabase, useAccount } from './account'
 import { databaseName } from './device'
 import { readChoices, usePreferences, type Preferences } from './preferences'
-import { check, hasUnsent, supabaseServer, syncEntries, SyncError } from './sync'
+import { check, hasUnsent, supabaseFamily, supabaseServer, syncEntries, syncFamily, SyncError } from './sync'
 
 export type SyncStatus = 'syncing' | 'synced' | 'offline' | 'problem'
 
@@ -25,6 +25,7 @@ const SyncContext = createContext<{
 
 export function SyncProvider({ children }: { children: ReactNode }) {
   const account = useAccount()
+  const googleName = account.status === 'signedIn' ? firstName(account.account.name) : ''
   const userId = account.status === 'signedIn' ? account.account.id : null
   const { preferences, setPreferences } = usePreferences()
   const [status, setStatus] = useState<SyncStatus>('syncing')
@@ -38,7 +39,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     setStarted(true)
   }, [])
 
-  const syncPreferences = useCallback(async (user: string) => {
+  /** Returns the name the account has now, which a new device doesn't know until this finishes. */
+  const syncPreferences = useCallback(async (user: string): Promise<string> => {
     const client = supabase!.from('preferences')
     const row = check(await client.select('*').eq('user_id', user).limit(1)).at(0)
     const mine = latest.current.preferences
@@ -46,14 +48,15 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       const theirs = fromRow(row)
       if (theirs.updatedAt !== mine.sent && theirs.updatedAt >= mine.updatedAt) setPreferences((now) => (now.updatedAt === mine.updatedAt ? theirs : now))
       if (!latest.current.started) start()
-      if (theirs.updatedAt >= mine.updatedAt || mine.updatedAt === mine.sent) return
+      if (theirs.updatedAt >= mine.updatedAt || mine.updatedAt === mine.sent) return theirs.name
     }
     // Before the first questions are answered there is nothing worth saving.
-    if (!row && !latest.current.started) return
+    if (!row && !latest.current.started) return mine.name
     const { theme, mode, tabs, studying, name, updatedAt } = mine
     const saved = check(await client.upsert({ user_id: user, theme, mode, tabs, studying, name, updated_at: updatedAt }).select())
     // Changed again while this was going up: keep the change, and the next sync sends it.
     if (saved[0]) setPreferences((now) => (now.updatedAt === updatedAt ? fromRow(saved[0]) : now))
+    return name
   }, [setPreferences, start])
 
   const running = useRef<string | null>(null)
@@ -71,12 +74,15 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     running.current = user
     try {
       // Entries still sync when only the preferences fail.
-      const [look, entries] = await Promise.allSettled([
-        syncPreferences(user).finally(() => setChecking(false)),
+      const preferences = syncPreferences(user).finally(() => setChecking(false))
+      const [look, entries, family] = await Promise.allSettled([
+        preferences,
         syncEntries(supabaseServer(supabase!, user)),
+        preferences.then((name) => syncFamily(supabaseFamily(supabase!, user), { id: user, name: name || googleName })),
       ])
       if (entries.status === 'rejected') throw entries.reason
       if (look.status === 'rejected') throw look.reason
+      if (family.status === 'rejected') throw family.reason
       setStatus('synced')
     } catch (error) {
       const offline = error instanceof SyncError && error.offline
@@ -90,7 +96,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       again.current = false
       void sync(user)
     }
-  }, [syncPreferences])
+  }, [syncPreferences, googleName])
 
   useEffect(() => {
     if (!userId) return
@@ -132,6 +138,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   return <SyncContext.Provider value={{ status, started, checking, start, syncNow }}>{children}</SyncContext.Provider>
 }
 
+const firstName = (name: string) => name.split(/[\s@]/)[0] || 'Someone'
+
 function fromRow(row: Record<string, unknown>): Preferences {
   const updatedAt = new Date(row.updated_at as string).toISOString()
   return { ...readChoices(row), updatedAt, sent: updatedAt }
@@ -147,5 +155,5 @@ export function useSync() {
 export function useName() {
   const account = useAccount()
   const { name } = usePreferences().preferences
-  return account.status === 'signedIn' ? name || account.account.name.split(/[\s@]/)[0] : ''
+  return account.status === 'signedIn' ? name || firstName(account.account.name) : ''
 }

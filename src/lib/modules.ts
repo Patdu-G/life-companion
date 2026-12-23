@@ -5,6 +5,7 @@ export const MODULES = [
   { id: 'school', path: '/school', name: 'School', note: 'Classes, deadlines and notes', icon: 'school' },
   { id: 'journal', path: '/journal', name: 'Journal', note: 'Entries and mood', icon: 'journal' },
   { id: 'goals', path: '/goals', name: 'Goals', note: 'Goals and small steps', icon: 'goals' },
+  { id: 'home', path: '/home', name: 'Home', note: 'Groceries, shared with your family', icon: 'home' },
 ] as const satisfies readonly { id: string; path: string; name: string; note: string; icon: IconName }[]
 
 export type ModuleId = (typeof MODULES)[number]['id']

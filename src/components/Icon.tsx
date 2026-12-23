@@ -10,6 +10,8 @@ const SHAPES = {
   more: <path strokeWidth="3.5" d="M5 12h.01M12 12h.01M19 12h.01" />,
   settings: <path d="M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4" />,
   phone: <><rect x="6" y="2.5" width="12" height="19" rx="3" /><path d="M11 18.5h2" /></>,
+  home: <path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6" />,
+  people: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 19c.8-3.4 3.300-5 6.500-5s5.700 1.600 6.500 5M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c1.900.8 3 2.300 3.500 4.500" /></>,
   person: <><circle cx="12" cy="8" r="4" /><path d="M4 20c1-4 4-6 8-6s7 2 8 6" /></>,
   theme: <path d="M12 3c4 5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2-6 6-11Z" />,
   tabs: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 15h18M9 15v6M15 15v6" /></>,

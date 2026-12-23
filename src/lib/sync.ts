@@ -14,9 +14,12 @@ const COLUMNS = {
   notes: { subjectId: 'subject_id', title: 'title', text: 'text' },
   entries: { day: 'day', mood: 'mood', text: 'text' },
   goals: { title: 'title', finishBy: 'finish_by', doneOn: 'done_on' },
+  items: { list: 'list', title: 'title', amount: 'amount', onList: 'on_list', addedBy: 'added_by', tickedBy: 'ticked_by' },
 } as const
-export type TableName = keyof typeof COLUMNS
-export const TABLES = Object.keys(COLUMNS) as TableName[]
+type SyncTable = keyof typeof COLUMNS
+/** What belongs to one person. Items belong to the family, so they sync on their own. */
+export type TableName = Exclude<SyncTable, 'items'>
+export const TABLES = (Object.keys(COLUMNS) as SyncTable[]).filter((name) => name !== 'items') as TableName[]
 
 type Row = Saved & { text?: string }
 export type AccountRow = Record<string, unknown> & { id: string; synced_at: string }
@@ -25,9 +28,9 @@ type Place = { at: string; id: string }
 /** What sync needs from the account. Tests use a local Postgres instead of Supabase. */
 export type Server = {
   /** Rows saved after a place, oldest first. */
-  pull(table: TableName, from: Place, limit: number): Promise<AccountRow[]>
+  pull(table: SyncTable, from: Place, limit: number): Promise<AccountRow[]>
   /** Saves rows and returns what the account has now, which is newer when another device won. */
-  push(table: TableName, rows: Record<string, unknown>[]): Promise<AccountRow[]>
+  push(table: SyncTable, rows: Record<string, unknown>[]): Promise<AccountRow[]>
 }
 
 export class SyncError extends Error {
@@ -41,25 +44,39 @@ export function check<T>({ data, error, status }: { data: T; error: { message: s
   return data as NonNullable<T>
 }
 
-/** Always names the person, so a tab still open for someone else can't mix up two accounts. */
-export const supabaseServer = (client: SupabaseClient, userId: string): Server => ({
-  pull: async (table, { at, id }, limit) =>
-    check(await client.from(table).select('*').eq('user_id', userId)
-      .or(`synced_at.gt."${at}",and(synced_at.eq."${at}",id.gt.${id})`)
+/** Always names the person or family, so a tab still open for someone else can't mix up two accounts. */
+const serverOf = (client: SupabaseClient, column: 'user_id' | 'family_id', id: string): Server => ({
+  pull: async (table, from, limit) =>
+    check(await client.from(table).select('*').eq(column, id)
+      .or(`synced_at.gt."${from.at}",and(synced_at.eq."${from.at}",id.gt.${from.id})`)
       .order('synced_at').order('id').limit(limit)),
   push: async (table, rows) =>
-    check(await client.from(table).upsert(rows.map((row) => ({ ...row, user_id: userId })), { onConflict: 'id' }).select()),
+    check(await client.from(table).upsert(rows.map((row) => ({ ...row, [column]: id })), { onConflict: 'id' }).select()),
+})
+export const supabaseServer = (client: SupabaseClient, userId: string) => serverOf(client, 'user_id', userId)
+
+type MemberRow = { user_id: string; family_id: string; name: string }
+export type FamilyServer = {
+  /** Everyone in this person's family, the one who joined first on top. Empty when they aren't in one. */
+  members(): Promise<MemberRow[]>
+  rename(name: string): Promise<unknown>
+  items(familyId: string): Server
+}
+export const supabaseFamily = (client: SupabaseClient, userId: string): FamilyServer => ({
+  members: async () => check(await client.from('members').select('user_id, family_id, name').order('joined_at').order('user_id')),
+  rename: async (name) => check(await client.from('members').update({ name }).eq('user_id', userId).select('user_id')),
+  items: (familyId) => serverOf(client, 'family_id', familyId),
 })
 
 const time = (value: unknown) => new Date(value as string).toISOString()
 
-function toAccount(table: TableName, row: Row) {
+function toAccount(table: SyncTable, row: Row) {
   const out: Record<string, unknown> = { id: row.id, created_at: row.createdAt, updated_at: row.updatedAt, deleted_at: row.deletedAt }
   for (const [field, column] of Object.entries(COLUMNS[table])) out[column] = (row as Record<string, unknown>)[field] ?? null
   return out
 }
 
-function fromAccount(table: TableName, row: AccountRow): Row {
+function fromAccount(table: SyncTable, row: AccountRow): Row {
   const updatedAt = time(row.updated_at)
   const out: Record<string, unknown> = {
     id: row.id, createdAt: time(row.created_at), updatedAt, deletedAt: row.deleted_at ? time(row.deleted_at) : null, sent: updatedAt,
@@ -68,7 +85,7 @@ function fromAccount(table: TableName, row: AccountRow): Row {
   return out as Row
 }
 
-const tableOf = (name: TableName) => db[name] as unknown as Table<Row, string>
+const tableOf = (name: SyncTable) => db[name] as unknown as Table<Row, string>
 const isUnsent = (row: Saved) => row.sent !== row.updatedAt
 
 /** Decides what this device keeps when the account has a version of a row. Null means no change here. */
@@ -90,7 +107,7 @@ const PAGE = 500
 const LOOK_BACK = 60_000
 const FIRST_ID = '00000000-0000-0000-0000-000000000000'
 
-async function pull(server: Server, name: TableName) {
+async function pull(server: Server, name: SyncTable) {
   const key = `pulled:${name}`
   const seen = (await db.state.get(key))?.value
   let from: Place = { at: new Date(seen ? Date.parse(seen) - LOOK_BACK : 0).toISOString(), id: FIRST_ID }
@@ -128,7 +145,7 @@ export const joinSameDays = () =>
 
 const BATCH = 200
 
-async function push(server: Server, name: TableName) {
+async function push(server: Server, name: SyncTable) {
   const table = tableOf(name)
   const waiting = await table.filter(isUnsent).toArray()
   let refused: unknown
@@ -173,7 +190,48 @@ export async function syncEntries(server: Server) {
   await each((name) => push(server, name))
 }
 
+// The database codes for a table that isn't there, when the app was updated before the database.
+const NOT_SET_UP = ['PGRST205', '42P01']
+
+export type Family = { id: string; members: { id: string; name: string }[] }
+const FAMILY = 'family'
+/** The family as last seen. Null means not in one, and undefined means this device hasn't checked yet. */
+export async function readFamily(): Promise<Family | null | undefined> {
+  const saved = (await db.state.get(FAMILY))?.value
+  return saved === undefined ? undefined : JSON.parse(saved)
+}
+
+export async function syncFamily(server: FamilyServer, me: { id: string; name: string }) {
+  let rows: MemberRow[]
+  try {
+    rows = await server.members()
+  } catch (error) {
+    if (error instanceof SyncError && NOT_SET_UP.includes(error.code)) return
+    throw error
+  }
+  const mine = rows.find((row) => row.user_id === me.id)
+  if (mine && mine.name !== me.name) {
+    await server.rename(me.name)
+    mine.name = me.name
+  }
+  const family: Family | null = mine ? { id: mine.family_id, members: rows.map((row) => ({ id: row.user_id, name: row.name })) } : null
+  await db.transaction('rw', db.items, db.state, async () => {
+    const before = await readFamily()
+    if (before?.id !== family?.id) {
+      // Another family's list, or one they've left, has no place on this device.
+      await db.items.clear()
+      await db.state.delete('pulled:items')
+    }
+    const value = JSON.stringify(family)
+    if ((await db.state.get(FAMILY))?.value !== value) await db.state.put({ key: FAMILY, value })
+  })
+  if (!family) return
+  const items = server.items(family.id)
+  await pull(items, 'items')
+  await push(items, 'items')
+}
+
 export async function hasUnsent() {
-  for (const name of TABLES) if (await tableOf(name).filter(isUnsent).first()) return true
+  for (const name of [...TABLES, 'items'] as const) if (await tableOf(name).filter(isUnsent).first()) return true
   return false
 }

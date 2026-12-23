@@ -27,7 +27,7 @@ export function Card({ children }: { children: ReactNode }) {
   return <section className="rounded-card bg-surface p-4">{children}</section>
 }
 
-const BUTTON = 'flex min-h-13 w-full items-center justify-center rounded-control px-4 py-3 text-center text-row font-bold transition-colors'
+const BUTTON = 'flex min-h-13 w-full items-center justify-center rounded-control px-4 py-3 text-center text-row font-bold transition-colors disabled:opacity-60'
 const LOOKS = {
   primary: 'bg-accent text-surface hover:bg-accent/90',
   secondary: 'border-[1.5px] border-control bg-surface text-ink hover:border-ink',

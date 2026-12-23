@@ -60,6 +60,17 @@ export type Note = Saved & { subjectId: string; title: string; text: string }
 /** A journal entry. Each day has one, with a mood, some words, or both. */
 export type Entry = Saved & { day: string; mood: MoodId | null; text: string }
 
+/** Something on a list the family shares. Off the list, it's remembered for adding again. */
+export type Item = Saved & {
+  list: string
+  title: string
+  amount: string
+  onList: boolean
+  addedBy: string | null
+  /** Who ticked it, or null while it still needs doing. */
+  tickedBy: string | null
+}
+
 export const db = new Dexie(databaseName) as Dexie & {
   tasks: EntityTable<Task, 'id'>
   plans: EntityTable<Plan, 'id'>
@@ -68,6 +79,7 @@ export const db = new Dexie(databaseName) as Dexie & {
   notes: EntityTable<Note, 'id'>
   entries: EntityTable<Entry, 'id'>
   goals: EntityTable<Goal, 'id'>
+  items: EntityTable<Item, 'id'>
   /** How far sync has read each table. */
   state: EntityTable<{ key: string; value: string }, 'key'>
 }
@@ -77,6 +89,7 @@ db.version(3).stores({ subjects: 'id', deadlines: 'id, day', notes: 'id, subject
 db.version(4).stores({ entries: 'id, day' })
 db.version(5).stores({ tasks: 'id, day, doneOn, goalId', goals: 'id, finishBy' })
 db.version(6).stores({ state: 'key' })
+db.version(7).stores({ items: 'id, list' })
 
 /** crypto.randomUUID is missing on plain http pages, such as when testing over Wi-Fi. */
 export function newId() {
@@ -96,13 +109,13 @@ export const after = (previous: string) => {
 
 /** Keeps two versions of someone's writing, without repeating what one already has. */
 export const joinTexts = (a: string, b: string) => (a.includes(b) ? a : b.includes(a) ? b : `${a}\n\n${b}`)
-const fresh = (): Saved => {
+export const fresh = (): Saved => {
   const now = stamp()
   return { id: newId(), createdAt: now, updatedAt: now, deletedAt: null }
 }
 
 type Editable<T extends Saved> = Partial<Omit<T, 'id' | 'createdAt' | 'updatedAt' | 'sent'>>
-const change = <T extends Saved>(table: EntityTable<T, 'id'>, id: string, part: Editable<T>) =>
+export const change = <T extends Saved>(table: EntityTable<T, 'id'>, id: string, part: Editable<T>) =>
   (table as unknown as Table<Saved, string>).update(id, (row) => {
     Object.assign(row, part, { updatedAt: after(row.updatedAt) })
   })

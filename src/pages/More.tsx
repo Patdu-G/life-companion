@@ -4,7 +4,8 @@ import { usePreferences } from '../lib/preferences'
 
 export function More() {
   const { tabs } = usePreferences().preferences
-  const hidden = MODULES.filter((m) => !tabs.includes(m.id))
+  // Home comes first because the whole family uses it.
+  const hidden = MODULES.filter((m) => !tabs.includes(m.id)).sort((a, b) => Number(b.id === 'home') - Number(a.id === 'home'))
   return (
     <>
       <PageHeader title="More" />
