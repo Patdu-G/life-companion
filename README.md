@@ -22,7 +22,7 @@ I made it for my family. It had to be simple enough for people who aren't into t
 - **School:** subjects with weekly class times, notes and deadlines.
 - **Journal:** one entry a day with a mood, and a calendar to look back on.
 - **Goals:** steps that can be sent to a day as tasks.
-- **Home:** chores and a grocery list the family shares. A chore with your name also shows in your Today. People join with a code, and only Home is shared.
+- **Home:** chores, groceries, things to buy and lists the family names, all shared. A chore with your name also shows in your Today. People join with a code, and only Home is shared.
 - **Repeats:** tasks and plans can come back every day, week or month. Missed ones don't pile up.
 - **Backup:** one file with everything, which opens as a page to read and can bring entries back.
 - **Fits the person:** two themes in light and dark, a choice of tabs, and one first question ("Are you studying?") that sets up the app.

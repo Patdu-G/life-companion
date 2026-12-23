@@ -3,6 +3,7 @@ const PLACES = [
   ['/school', 'School'],
   ['/calendar', 'Calendar'],
   ['/journal', 'Journal'],
+  ['/home/lists/', 'List'],
   ['/home', 'Home'],
   ['/goals/', 'Goal'],
   ['/goals', 'Goals'],

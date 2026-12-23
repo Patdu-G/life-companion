@@ -14,12 +14,13 @@ const COLUMNS = {
   notes: { subjectId: 'subject_id', title: 'title', text: 'text' },
   entries: { day: 'day', mood: 'mood', text: 'text' },
   goals: { title: 'title', finishBy: 'finish_by', doneOn: 'done_on' },
-  items: { list: 'list', title: 'title', amount: 'amount', onList: 'on_list', addedBy: 'added_by', tickedBy: 'ticked_by' },
+  items: { list: 'list', title: 'title', amount: 'amount', price: 'price', link: 'link', onList: 'on_list', addedBy: 'added_by', tickedBy: 'ticked_by' },
   chores: { title: 'title', day: 'day', repeat: 'repeat_rule', forId: 'for_id', addedBy: 'added_by', doneOn: 'done_on', doneBy: 'done_by' },
+  lists: { title: 'title', addedBy: 'added_by' },
 } as const
 type SyncTable = keyof typeof COLUMNS
 /** What belongs to the family. These sync on their own, after everything that belongs to one person. */
-const SHARED = ['items', 'chores'] as const
+const SHARED = ['items', 'chores', 'lists'] as const
 export type TableName = Exclude<SyncTable, (typeof SHARED)[number]>
 export const TABLES = (Object.keys(COLUMNS) as SyncTable[]).filter((name) => !(SHARED as readonly string[]).includes(name)) as TableName[]
 

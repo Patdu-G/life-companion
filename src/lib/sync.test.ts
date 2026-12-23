@@ -56,7 +56,7 @@ let laptop: typeof phone
 beforeAll(async () => { account = await startAccount() }, 60_000)
 beforeEach(async () => {
   online = true
-  await account.pg.exec('truncate tasks, plans, subjects, deadlines, notes, entries, goals, families, members, items, chores, join_tries cascade')
+  await account.pg.exec('truncate tasks, plans, subjects, deadlines, notes, entries, goals, families, members, items, chores, lists, join_tries cascade')
   phone = await device(`phone-${++run}`)
   laptop = await device(`laptop-${run}`)
 })
@@ -414,4 +414,58 @@ test('leaving the family clears chores, and groceries still sync before the chor
     const server = real.shared(id)
     return { pull: (table, ...rest) => (table === 'chores' ? missing() : server.pull(table, ...rest)), push: (table, rows) => (table === 'chores' ? missing() : server.push(table, rows)) }
   } }, { id: GAB, name: 'Gab' })
+})
+
+test('things to buy keep their price and link, and a named list is shared, renamed and deleted for everyone', async () => {
+  const mom = await household()
+  await phone.home.addItem('things', 'Fan', '', GAB, { price: '1,500', link: 'https://shop.example/fan' })
+  const trip = await phone.home.addList(' Packing ', GAB)
+  await phone.home.addItem(trip, 'Towels', '2', GAB)
+  await phone.syncHome('Gab'); await mom.syncHome('Mom')
+  const [fan] = await mom.home.listItems('things')
+  expect([fan.title, fan.price, fan.link]).toEqual(['Fan', '1,500', 'https://shop.example/fan'])
+  expect((await mom.home.namedLists()).map((l) => [l.title, l.addedBy])).toEqual([['Packing', GAB]])
+  expect(await mom.home.waitingOn()).toEqual({ things: 1, [trip]: 1 })
+  expect(await shown(mom)).toEqual([])
+  // Ticking on another phone keeps the price.
+  await mom.home.changeItem(fan.id, { tickedBy: MOM })
+  await mom.home.changeList(trip, { title: 'Beach' })
+  await mom.syncHome('Mom'); await phone.syncHome('Gab')
+  expect((await phone.home.listItems('things'))[0]).toMatchObject({ price: '1,500', tickedBy: MOM })
+  expect((await phone.home.namedLists()).map((l) => l.title)).toEqual(['Beach'])
+  await phone.home.changeList(trip, { deletedAt: new Date().toISOString() })
+  await phone.syncHome('Gab'); await mom.syncHome('Mom')
+  expect(await mom.home.namedLists()).toEqual([])
+  await account.as(MOM, 'select leave_family()')
+  await mom.syncHome('Mom')
+  expect(await mom.db.lists.count()).toBe(0)
+})
+
+test('a phone that fetched items before prices existed gets them after it updates', async () => {
+  await household()
+  await phone.home.addItem('things', 'Fan', '', GAB, { price: '1,500' })
+  await phone.syncHome('Gab')
+  const [fan] = await phone.db.items.toArray()
+  const { default: Dexie } = await import('dexie')
+  const { price: _price, link: _link, ...old } = fan
+  // The database as the version before this one left it.
+  const name = `old-${run}`
+  const before = new Dexie(name)
+  before.version(1).stores({ tasks: 'id, day', plans: 'id, day' })
+  before.version(8).stores({ tasks: 'id, day, doneOn, goalId', plans: 'id, day', subjects: 'id', deadlines: 'id, day', notes: 'id, subjectId', entries: 'id, day', goals: 'id, finishBy', state: 'key', items: 'id, list', chores: 'id' })
+  await before.table('items').add(old)
+  await before.table('state').bulkAdd([...await phone.db.state.toArray(), { key: 'pulled:items', value: new Date(Date.now() + 3_600_000).toISOString() }].filter((s, i, all) => all.findLastIndex((o) => o.key === s.key) === i))
+  before.close()
+  const updated = await device(name)
+  expect((await updated.home.listItems('things')).map((i) => i.title)).toEqual(['Fan'])
+  await updated.syncHome('Gab')
+  expect((await updated.home.listItems('things'))[0].price).toBe('1,500')
+  expect(await updated.hasUnsent()).toBe(false)
+})
+
+test('only web links are kept, even inside a sentence', async () => {
+  const { webLink } = phone.home
+  expect(webLink('Look at this! https://shop.example/a?b=1 so cheap')).toBe('https://shop.example/a?b=1')
+  expect(webLink(' www.shop.example/fan ')).toBe('https://www.shop.example/fan')
+  for (const bad of ['javascript:alert(1)', 'data:text/html,hi', 'fan', 'blue fan at the mall', 'file:///c:/x']) expect(webLink(bad)).toBeNull()
 })

@@ -1,11 +1,14 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from './Icon'
 
 /** A row that can be ticked off, with a separate button that opens its details. */
-export function CheckRow({ title, note, aside, done, onToggle, to, from }: {
+export function CheckRow({ title, note, aside, extra, done, onToggle, to, from }: {
   title: string
   note?: string
   aside?: string
+  /** Something to tap that doesn't tick the row, such as a web link. */
+  extra?: ReactNode
   done: boolean
   onToggle: () => unknown
   to: string
@@ -24,6 +27,7 @@ export function CheckRow({ title, note, aside, done, onToggle, to, from }: {
         </span>
         {aside && <span className="shrink-0 text-caption font-bold text-accent">{aside}</span>}
       </label>
+      {extra}
       <Link to={to} state={{ from }} aria-label={`Change ${title}`} className="grid size-11 shrink-0 place-items-center rounded-control text-muted hover:text-ink">
         <Icon name="menu" />
       </Link>

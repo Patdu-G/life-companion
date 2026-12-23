@@ -62,14 +62,20 @@ export type Entry = Saved & { day: string; mood: MoodId | null; text: string }
 
 /** Something on a list the family shares. Off the list, it's remembered for adding again. */
 export type Item = Saved & {
+  /** 'groceries', 'things', or the id of a list the family named. */
   list: string
   title: string
   amount: string
+  price?: string | null
+  link?: string | null
   onList: boolean
   addedBy: string | null
   /** Who ticked it, or null while it still needs doing. */
   tickedBy: string | null
 }
+
+/** A shared list the family named itself. */
+export type NamedList = Saved & { title: string; addedBy: string | null }
 
 /** Something to do at home that the family shares. It repeats the same way a task does. */
 export type Chore = Saved & {
@@ -93,6 +99,7 @@ export const db = new Dexie(databaseName) as Dexie & {
   goals: EntityTable<Goal, 'id'>
   items: EntityTable<Item, 'id'>
   chores: EntityTable<Chore, 'id'>
+  lists: EntityTable<NamedList, 'id'>
   /** How far sync has read each table. */
   state: EntityTable<{ key: string; value: string }, 'key'>
 }
@@ -104,6 +111,11 @@ db.version(5).stores({ tasks: 'id, day, doneOn, goalId', goals: 'id, finishBy' }
 db.version(6).stores({ state: 'key' })
 db.version(7).stores({ items: 'id, list' })
 db.version(8).stores({ chores: 'id' })
+// Items got a price and a link. The version before this could have fetched some without them, so read them all again.
+db.version(9).stores({ lists: 'id' }).upgrade(async (tx) => {
+  await tx.table('items').toCollection().modify((item) => { delete item.sent })
+  await tx.table('state').delete('pulled:items')
+})
 
 /** crypto.randomUUID is missing on plain http pages, such as when testing over Wi-Fi. */
 export function newId() {

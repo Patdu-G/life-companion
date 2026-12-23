@@ -14,6 +14,8 @@ import { ChoreForm } from './pages/ChoreForm'
 import { FamilyPage } from './pages/Family'
 import { Home } from './pages/Home'
 import { HomeItem } from './pages/HomeItem'
+import { HomeList } from './pages/HomeList'
+import { HomeListForm } from './pages/HomeListForm'
 import { Install } from './pages/Install'
 import { Journal } from './pages/Journal'
 import { JournalEntry, JournalForm } from './pages/JournalEntry'
@@ -68,6 +70,9 @@ function Screens() {
         <Route path="home/family" element={<FamilyPage />} />
         <Route path="home/chores/new" element={<ChoreForm />} />
         <Route path="home/chores/:id" element={<ChoreForm />} />
+        <Route path="home/lists/new" element={<HomeListForm />} />
+        <Route path="home/lists/:id" element={<HomeList />} />
+        <Route path="home/lists/:id/edit" element={<HomeListForm />} />
         <Route path="home/items/:id" element={<HomeItem />} />
         <Route path="more" element={<More />} />
         <Route path="settings" element={<Settings />} />

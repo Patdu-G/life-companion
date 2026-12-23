@@ -1,14 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
-import { CheckRow } from '../components/CheckRow'
 import { ChoreRow } from '../components/ChoreRow'
-import { useToast } from '../components/Toast'
+import { ItemList } from '../components/ItemList'
 import { Button, ButtonLink, Card, ErrorText, Field, LinkRow, PageHeader } from '../components/ui'
 import { useAccount } from '../lib/account'
 import { allChores } from '../lib/chores'
 import { dayOf, useNow } from '../lib/dates'
-import { joinFamily, nameOf, startFamily, useFamily, useMe } from '../lib/family'
-import { addItem, boughtBefore, changeItem, clearTicked, GROCERIES, listItems, putBack } from '../lib/home'
+import { joinFamily, startFamily, useFamily } from '../lib/family'
+import { GROCERIES, namedLists, THINGS, waitingOn } from '../lib/home'
 import { useName, useSync } from '../lib/SyncProvider'
 import type { Family } from '../lib/sync'
 
@@ -26,7 +25,8 @@ export function Home() {
       ) : family === null ? <NoFamily /> : (
         <>
           <Chores family={family} />
-          <Groceries family={family} />
+          <ItemList list={GROCERIES} family={family} heading="Groceries" />
+          <MoreLists />
           <Card>
             <LinkRow to="/home/family" icon="people" title="Family" note={family.members.length > 1 ? `Shared by ${new Intl.ListFormat('en-US').format(family.members.map((m) => m.name))}` : 'Only you so far'} />
             {family.members.length === 1 && <ButtonLink to="/home/family" look="secondary" className="mt-2">Invite your family</ButtonLink>}
@@ -125,92 +125,17 @@ function Chores({ family }: { family: Family }) {
   )
 }
 
-const FEW = 8
-
-function Groceries({ family }: { family: Family }) {
-  const me = useMe()
-  const toast = useToast()
-  const items = useLiveQuery(() => listItems(GROCERIES))
-  const before = useLiveQuery(() => boughtBefore(GROCERIES))
-  const [title, setTitle] = useState('')
-  const [amount, setAmount] = useState('')
-  const [error, setError] = useState<string>()
-  const [all, setAll] = useState(false)
-  if (!items || !before) return null
-  const left = items.filter((item) => !item.tickedBy).length
-
-  const add = async (what: string, howMuch: string) => {
-    try {
-      if (!(await addItem(GROCERIES, what, howMuch, me))) toast({ text: `${what.trim()} is already on the list` })
-      return true
-    } catch {
-      setError("That didn't save. Please try again.")
-      return false
-    }
-  }
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    document.getElementById('item')?.focus()
-    if (!title.trim()) return setError('Write what to buy first.')
-    if (!(await add(title, amount.trim()))) return
-    setTitle('')
-    setAmount('')
-    setError(undefined)
-  }
-  const clear = async () => {
-    const ids = await clearTicked(GROCERIES)
-    toast({ text: ids.length === 1 ? '1 item cleared' : `${ids.length} items cleared`, undo: () => putBack(ids) })
-  }
-
+function MoreLists() {
+  const lists = useLiveQuery(namedLists)
+  const waiting = useLiveQuery(waitingOn)
+  if (!lists || !waiting) return null
+  const left = (list: string) => (waiting[list] ? `${waiting[list]} left` : 'Nothing waiting')
   return (
     <Card>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-heading">Groceries</h2>
-        {items.length > 0 && <p className="text-caption text-muted">{left ? `${left} left to buy` : 'All done'}</p>}
-      </div>
-      {items.length > 0 ? (
-        <ul className="mt-1">
-          {items.map((item) => {
-            const who = item.tickedBy
-              ? `Ticked by ${nameOf(family, item.tickedBy, me)}`
-              : item.addedBy !== me && `Added by ${nameOf(family, item.addedBy, me)}`
-            return (
-              <CheckRow
-                key={item.id}
-                title={item.title}
-                note={[item.amount, who].filter(Boolean).join('. ') || undefined}
-                done={!!item.tickedBy}
-                onToggle={() => changeItem(item.id, { tickedBy: item.tickedBy ? null : me })}
-                to={`/home/items/${item.id}`}
-                from="/home"
-              />
-            )
-          })}
-        </ul>
-      ) : <p className="mt-1 text-muted">Nothing to buy. Add something when you run out.</p>}
-      {left < items.length && <Button look="quiet" onClick={clear}>Clear ticked</Button>}
-
-      <form onSubmit={submit} noValidate className="mt-3 grid gap-3 border-t border-line pt-4">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-3">
-          <Field id="item" label="What to buy" value={title} onChange={(e) => setTitle(e.target.value)} error={error} maxLength={200} autoComplete="off" enterKeyHint="done" />
-          <Field id="amount" label="How much (optional)" value={amount} onChange={(e) => setAmount(e.target.value)} maxLength={100} autoComplete="off" enterKeyHint="done" />
-        </div>
-        <Button type="submit" look={items.length ? 'secondary' : 'primary'}>Add to the list</Button>
-      </form>
-
-      {before.length > 0 && (
-        <div className="mt-4">
-          <h3 className="text-caption font-semibold">Buy again</h3>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {before.slice(0, all ? undefined : FEW).map((item) => (
-              <button key={item.id} type="button" onClick={() => add(item.title, item.amount)} aria-label={`Add ${item.title} again`} className="min-h-11 max-w-full rounded-control bg-accent-soft px-4 py-2 text-caption font-bold text-accent wrap-anywhere hover:underline">
-                {item.title}
-              </button>
-            ))}
-          </div>
-          {before.length > FEW && !all && <Button look="quiet" onClick={() => setAll(true)}>Show all {before.length}</Button>}
-        </div>
-      )}
+      <h2 className="text-heading">More lists</h2>
+      <LinkRow to={`/home/lists/${THINGS}`} icon="cart" title="Things to buy" note={waiting[THINGS] ? left(THINGS) : 'Bigger things for the house'} />
+      {lists.map((list) => <LinkRow key={list.id} to={`/home/lists/${list.id}`} icon="list" title={list.title} note={left(list.id)} />)}
+      <ButtonLink to="/home/lists/new" look="secondary" className="mt-2">Make a list</ButtonLink>
     </Card>
   )
 }

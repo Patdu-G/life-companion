@@ -11,7 +11,7 @@ beforeAll(async () => {
   ;({ pg, as } = await startAccount())
   await pg.exec(setupSql)
 }, 60_000)
-beforeEach(() => pg.exec('truncate families, members, items, chores, join_tries cascade'))
+beforeEach(() => pg.exec('truncate families, members, items, chores, lists, join_tries cascade'))
 
 const start = (who: string, name = 'Gab') => as(who, 'select start_family($1)', [name])
 const code = async (who = GAB, fresh = false) => (await as(who, 'select * from family_code($1)', [fresh])).rows[0].code as string
@@ -116,20 +116,20 @@ test('when the first one leaves the next one looks after it, and an empty family
   expect((await pg.query('select (select count(*) from families)::int as f, (select count(*) from items)::int as i')).rows).toEqual([{ f: 0, i: 0 }])
 })
 
-test('chores stay inside the family too', async () => {
+test.each(['chores', 'lists'])('%s stay inside the family too', async (table) => {
   await start(GAB)
   const f = await family(GAB)
-  const chore = (who: string, familyId: unknown, id: string) => as(who, `insert into chores (id, family_id, title, day, created_at, updated_at) values ($1, $2, 'Trash', '2026-12-23', now(), now())`, [id, familyId])
+  const chore = (who: string, familyId: unknown, id: string) => as(who, `insert into ${table} (id, family_id, title, ${table === 'chores' ? 'day, ' : ''}created_at, updated_at) values ($1, $2, 'Trash', ${table === 'chores' ? 'now(), ' : ''}now(), now())`, [id, familyId])
   await chore(GAB, f, RICE)
   await start(SAM, 'Sam')
   for (const outsider of [MOM, SAM]) {
-    expect((await as(outsider, 'select * from chores')).rows).toEqual([])
-    expect((await as(outsider, `update chores set title = 'x'`)).affectedRows).toBe(0)
+    expect((await as(outsider, `select * from ${table}`)).rows).toEqual([])
+    expect((await as(outsider, `update ${table} set title = 'x'`)).affectedRows).toBe(0)
     await expect(chore(outsider, f, '00000000-0000-4000-8000-0000000000bb')).rejects.toThrow(/row-level security/)
   }
-  await expect(as(GAB, 'delete from chores')).rejects.toThrow(/permission denied/)
-  await expect(as(null, 'select * from chores')).rejects.toThrow(/permission denied/)
-  await expect(as(GAB, 'update chores set family_id = $1', [await family(SAM)])).rejects.toThrow(/row-level security/)
+  await expect(as(GAB, `delete from ${table}`)).rejects.toThrow(/permission denied/)
+  await expect(as(null, `select * from ${table}`)).rejects.toThrow(/permission denied/)
+  await expect(as(GAB, `update ${table} set family_id = $1`, [await family(SAM)])).rejects.toThrow(/row-level security/)
   await join(MOM, await code())
-  expect((await as(MOM, `update chores set done_by = '${MOM}', updated_at = now()`)).affectedRows).toBe(1)
+  expect((await as(MOM, `update ${table} set title = 'Changed', updated_at = now()`)).affectedRows).toBe(1)
 })

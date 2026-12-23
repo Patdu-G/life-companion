@@ -181,6 +181,22 @@ create table if not exists public.items (
   synced_at timestamptz not null default now()
 );
 create index if not exists items_changes on public.items (family_id, synced_at);
+-- Added later, for things to buy.
+alter table public.items add column if not exists price text check (char_length(price) <= 100);
+alter table public.items add column if not exists link text check (char_length(link) <= 2000);
+
+-- Lists the family names itself. Their items have the list's id in items.list.
+create table if not exists public.lists (
+  id uuid primary key,
+  family_id uuid not null references public.families (id) on delete cascade,
+  title text not null check (char_length(title) <= 100),
+  added_by uuid,
+  created_at timestamptz not null,
+  updated_at timestamptz not null,
+  deleted_at timestamptz,
+  synced_at timestamptz not null default now()
+);
+create index if not exists lists_changes on public.lists (family_id, synced_at);
 
 -- Chores for the house. for_id is whose chore it is, or null when anyone can do it.
 create table if not exists public.chores (
@@ -281,9 +297,10 @@ alter table public.join_tries enable row level security;
 alter table public.members enable row level security;
 alter table public.items enable row level security;
 alter table public.chores enable row level security;
-revoke all on public.families, public.join_tries, public.members, public.items, public.chores from anon, authenticated;
+alter table public.lists enable row level security;
+revoke all on public.families, public.join_tries, public.members, public.items, public.chores, public.lists from anon, authenticated;
 grant select, update (name) on public.members to authenticated;
-grant select, insert, update on public.items, public.chores to authenticated;
+grant select, insert, update on public.items, public.chores, public.lists to authenticated;
 
 drop policy if exists "See your family" on public.members;
 create policy "See your family" on public.members for select to authenticated using (family_id = (select public.my_family()));
@@ -295,6 +312,9 @@ create or replace trigger keep_newest before insert or update on public.items fo
 drop policy if exists "Only your family" on public.chores;
 create policy "Only your family" on public.chores for all to authenticated using (family_id = (select public.my_family())) with check (family_id = (select public.my_family()));
 create or replace trigger keep_newest before insert or update on public.chores for each row execute function public.keep_newest();
+drop policy if exists "Only your family" on public.lists;
+create policy "Only your family" on public.lists for all to authenticated using (family_id = (select public.my_family())) with check (family_id = (select public.my_family()));
+create or replace trigger keep_newest before insert or update on public.lists for each row execute function public.keep_newest();
 
 revoke all on function public.my_family(), public.looks_after_family(), public.start_family(text), public.family_code(boolean), public.join_family(text, text), public.leave_family(uuid) from public, anon;
 grant execute on function public.my_family(), public.looks_after_family(), public.start_family(text), public.family_code(boolean), public.join_family(text, text), public.leave_family(uuid) to authenticated;
