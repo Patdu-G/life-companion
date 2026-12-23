@@ -27,6 +27,15 @@ export function Card({ children }: { children: ReactNode }) {
   return <section className="rounded-card bg-surface p-4">{children}</section>
 }
 
+/** A bar that fills up. The words next to it say the same, so screen readers skip it. */
+export function Meter({ part, whole }: { part: number; whole: number }) {
+  return (
+    <span aria-hidden="true" className="block h-2 overflow-hidden rounded-full bg-support-soft">
+      <span className={`block h-full rounded-full ${part > whole ? 'bg-accent' : 'bg-support'}`} style={{ width: `${Math.max(0, Math.min(100, (part / whole) * 100))}%` }} />
+    </span>
+  )
+}
+
 const BUTTON = 'flex min-h-13 w-full items-center justify-center rounded-control px-4 py-3 text-center text-row font-bold transition-colors disabled:opacity-60'
 const LOOKS = {
   primary: 'bg-accent text-surface hover:bg-accent/90',

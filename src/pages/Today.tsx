@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
+import { BillRow } from '../components/Bills'
 import { CheckRow } from '../components/CheckRow'
 import { ChoreRow } from '../components/ChoreRow'
 import { GoalProgress } from '../components/GoalProgress'
@@ -8,6 +9,7 @@ import { MoodPicker } from '../components/MoodPicker'
 import { SlotRow } from '../components/SlotRow'
 import { ButtonLink, Card, usePageTitle } from '../components/ui'
 import { myChores } from '../lib/chores'
+import { billsForToday, formatAmount, moneyNow } from '../lib/money'
 import { useFamily, useMe } from '../lib/family'
 import { useName } from '../lib/SyncProvider'
 import { addDays, dayOf, formatDay, formatShortDay, timeLeft, timeOf, useNow } from '../lib/dates'
@@ -32,6 +34,8 @@ export function Today() {
   const me = useMe()
   const family = useFamily()
   const chores = useLiveQuery(() => myChores(today, me), [today, me])
+  const money = useLiveQuery(() => moneyNow(today), [today])
+  const bills = useLiveQuery(() => billsForToday(today), [today])
   const goal = useLiveQuery(async () => (await allGoals()).find((g) => !g.doneOn))
   // Chores with this person's name sit with their own tasks.
   const all = [...(tasks ?? []), ...(chores ?? [])]
@@ -85,6 +89,28 @@ export function Today() {
       )}
 
       <MoodCheckIn key={today} today={today} />
+
+      {(money || !!bills?.length) && (
+        <Card>
+          {money && (
+            <Link to="/money" className="group flex items-center gap-3 rounded-control">
+              <span className="min-w-0 flex-1">
+                <span className="block text-caption text-muted">What's left</span>
+                <span className="block text-heading wrap-anywhere group-hover:underline">{formatAmount(money.left)}</span>
+                <span className="block text-caption text-muted">{money.spentToday ? `${formatAmount(money.spentToday)} spent today` : 'Nothing spent today'}</span>
+              </span>
+              <Icon name="chevron-right" className="size-5 text-muted" />
+            </Link>
+          )}
+          {!!bills?.length && (
+            <div className={money ? 'mt-3 border-t border-line pt-3' : ''}>
+              <h2 className="text-row font-bold">Bills to pay</h2>
+              <ul>{bills.map((bill) => <BillRow key={bill.id} bill={bill} today={today} from="/" />)}</ul>
+            </div>
+          )}
+          <ButtonLink look="secondary" to="/money/new" state={{ from: '/' }} className="mt-3">Add spending</ButtonLink>
+        </Card>
+      )}
 
       {goal && <NextGoal goal={goal} />}
     </>

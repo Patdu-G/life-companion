@@ -44,9 +44,10 @@ async function device(name: string, user = GAB) {
   const { syncEntries, syncFamily, readFamily, hasUnsent } = await import('./sync')
   const home = await import('./home')
   const chores = await import('./chores')
+  const money = await import('./money')
   const backup = await import('./backup')
   const server = serverFor(user)
-  return { ...data, backup, home, chores, readFamily, syncHome: (name: string) => syncFamily(familyFor(user), { id: user, name }), server, hasUnsent, sync: (use = server) => syncEntries(use) }
+  return { ...data, backup, home, chores, money, readFamily, syncHome: (name: string) => syncFamily(familyFor(user), { id: user, name }), server, hasUnsent, sync: (use = server) => syncEntries(use) }
 }
 
 const DAY = '2026-12-23'
@@ -56,7 +57,7 @@ let laptop: typeof phone
 beforeAll(async () => { account = await startAccount() }, 60_000)
 beforeEach(async () => {
   online = true
-  await account.pg.exec('truncate tasks, plans, subjects, deadlines, notes, entries, goals, families, members, items, chores, lists, join_tries cascade')
+  await account.pg.exec('truncate tasks, plans, subjects, deadlines, notes, entries, goals, ledger, bills, savings, limits, families, members, items, chores, lists, housebills, join_tries cascade')
   phone = await device(`phone-${++run}`)
   laptop = await device(`laptop-${run}`)
 })
@@ -468,4 +469,127 @@ test('only web links are kept, even inside a sentence', async () => {
   expect(webLink('Look at this! https://shop.example/a?b=1 so cheap')).toBe('https://shop.example/a?b=1')
   expect(webLink(' www.shop.example/fan ')).toBe('https://www.shop.example/fan')
   for (const bad of ['javascript:alert(1)', 'data:text/html,hi', 'fan', 'blue fan at the mall', 'file:///c:/x']) expect(webLink(bad)).toBeNull()
+})
+
+test('money reaches your other devices and nobody else, even family', async () => {
+  const mom = await household()
+  await phone.money.addMoney({ kind: 'in', amount: 500_000_00, category: 'start', note: '', day: DAY })
+  await phone.money.addMoney({ kind: 'out', amount: 4550, category: 'food', note: 'Lunch', day: DAY })
+  await both(); await mom.sync(); await mom.syncHome('Mom')
+  expect(await laptop.money.moneyNow(DAY)).toEqual({ left: 49995450, spentToday: 4550, saved: 0 })
+  expect(await mom.money.moneyNow(DAY)).toBeNull()
+  expect((await account.as(MOM, 'select * from ledger')).rows).toEqual([])
+})
+
+test('everything else still syncs when the money table is not there yet', async () => {
+  // This is the laptop's copy, because it was loaded last.
+  const { SyncError } = await import('./sync')
+  const missing = () => Promise.reject(new SyncError('no table', false, 'PGRST205'))
+  const early: Server = {
+    pull: (table, ...rest) => (table === 'ledger' ? missing() : laptop.server.pull(table, ...rest)),
+    push: (table, rows) => (table === 'ledger' ? missing() : laptop.server.push(table, rows)),
+  }
+  await laptop.money.addMoney({ kind: 'out', amount: 100, category: 'food', note: '', day: DAY })
+  await laptop.saveEntry(DAY, { mood: 3, text: 'Still here' })
+  await laptop.sync(early); await phone.sync()
+  expect(await text(phone)).toEqual(['Still here'])
+  // It goes up once the table is there.
+  await both()
+  expect((await phone.money.moneyNow(DAY))?.left).toBe(-100)
+})
+
+test('limits, savings and your own bills reach your other devices and stay private', async () => {
+  const mom = await household()
+  await phone.money.setLimits({ food: 5000 })
+  const goal = (await phone.money.addSavings({ title: 'Shoes', target: 9000, finishBy: null }))!
+  await phone.money.moveSavings(goal, 'put', 4000, DAY)
+  const bill = (await phone.money.addBill({ title: 'Phone plan', amount: 29900, day: DAY, repeat: { every: 'month', monthDay: 23, until: null } }))!
+  await both()
+  expect(await laptop.money.limitsNow()).toEqual({ food: 5000 })
+  expect((await laptop.money.savingsGoals())[0].saved).toBe(4000)
+  // Paid on both without internet, it still counts once and makes one next bill.
+  for (const on of [phone, laptop]) await on.money.payBill((await on.db.bills.get(bill))!, GAB, DAY)
+  await both()
+  for (const on of [phone, laptop]) {
+    expect((await on.money.moneyNow(DAY))?.left).toBe(-33900)
+    expect((await on.money.myBills(DAY)).map((b) => b.day)).toEqual(['2027-01-23', DAY])
+  }
+  for (const table of ['bills', 'savings', 'limits', 'ledger']) expect((await account.as(MOM, `select * from ${table}`)).rows).toEqual([])
+  await mom.sync()
+  expect(await mom.money.myBills(DAY)).toEqual([])
+})
+
+const houseBill = async (mom: typeof phone) => {
+  await phone.money.addMoney({ kind: 'in', amount: 100000, category: 'start', note: '', day: DAY })
+  await mom.money.addMoney({ kind: 'in', amount: 100000, category: 'start', note: '', day: DAY })
+  await phone.money.addHouseBill({ title: 'Electricity', amount: 30000, day: DAY, repeat: null }, GAB)
+  await phone.syncHome('Gab'); await mom.syncHome('Mom')
+  return (on: typeof phone) => on.money.houseBills(DAY).then(([bill]) => bill)
+}
+const leftOn = async (on: typeof phone) => (await on.money.moneyNow(DAY))?.left
+
+test('a household bill shows who paid, and only comes off that person', async () => {
+  const mom = await household()
+  const bill = await houseBill(mom)
+  expect(await mom.money.payBill(await bill(mom), MOM, DAY)).toBe(true)
+  await mom.syncHome('Mom'); await phone.syncHome('Gab')
+  expect([(await bill(phone)).doneBy, await leftOn(phone), await leftOn(mom)]).toEqual([MOM, 100000, 70000])
+  // It was really Gab who paid. Mom gets hers back once that reaches her.
+  await later()
+  await phone.money.changeBill(await bill(phone), GAB, { doneBy: GAB })
+  await phone.syncHome('Gab'); await mom.syncHome('Mom')
+  expect([(await bill(mom)).doneBy, await leftOn(phone), await leftOn(mom)]).toEqual([GAB, 70000, 100000])
+})
+
+test('two people ticking the same household bill offline leaves one payment', async () => {
+  const mom = await household()
+  const bill = await houseBill(mom)
+  await phone.money.payBill(await bill(phone), GAB, DAY)
+  await later()
+  await mom.money.payBill(await bill(mom), MOM, DAY)
+  for (const _ of [1, 2]) { await phone.syncHome('Gab'); await mom.syncHome('Mom') }
+  expect([(await bill(phone)).doneBy, await leftOn(phone), await leftOn(mom)]).toEqual([MOM, 100000, 70000])
+})
+
+test('a payment that arrives before its bill is kept', async () => {
+  const mom = await household()
+  const bill = await houseBill(mom)
+  await laptop.syncHome('Gab')
+  await phone.money.payBill(await bill(phone), GAB, DAY)
+  await phone.sync(); await laptop.sync(); await laptop.syncHome('Gab')
+  expect(await leftOn(laptop)).toBe(70000)
+  await phone.syncHome('Gab'); await laptop.syncHome('Gab')
+  expect([await leftOn(laptop), (await bill(laptop)).doneBy]).toEqual([70000, GAB])
+})
+
+test('someone who does not use Money can still tick a household bill', async () => {
+  const mom = await household()
+  await phone.money.addHouseBill({ title: 'Water', amount: 30000, day: DAY, repeat: null }, GAB)
+  await phone.syncHome('Gab'); await mom.syncHome('Mom')
+  const [bill] = await mom.money.houseBills(DAY)
+  expect(await mom.money.payBill(bill, MOM, DAY)).toBe(false)
+  expect(await mom.money.moneyNow(DAY)).toBeNull()
+  await mom.syncHome('Mom'); await phone.syncHome('Gab')
+  expect((await phone.money.houseBills(DAY))[0].doneBy).toBe(MOM)
+})
+
+test('updating from the first Money version keeps every entry', async () => {
+  const { Dexie } = await import('dexie')
+  const name = `first-money-${run}`
+  const before = new Dexie(name)
+  before.version(10).stores({ tasks: 'id, day, doneOn, goalId', plans: 'id, day', subjects: 'id', deadlines: 'id, day', notes: 'id, subjectId', entries: 'id, day', goals: 'id, finishBy', state: 'key', items: 'id, list', chores: 'id', lists: 'id', ledger: 'id, day' })
+  const at = '2026-12-23T08:00:00.000Z'
+  const row = { kind: 'in', amount: 50000, category: 'start', note: '', day: DAY, createdAt: at, updatedAt: at, deletedAt: null, sent: at }
+  await before.table('ledger').bulkAdd([
+    { ...row, id: '00000000-0000-4000-8000-0000000000a1' },
+    { ...row, id: '00000000-0000-4000-8000-0000000000a2', kind: 'out', amount: 4550, category: 'food' },
+  ])
+  await before.table('state').put({ key: 'pulled:ledger', value: at })
+  before.close()
+  const updated = await device(name)
+  expect((await updated.money.moneyNow(DAY))?.left).toBe(45450)
+  await updated.sync(); await phone.sync()
+  expect((await updated.money.moneyNow(DAY))?.left).toBe(45450)
+  expect((await phone.money.moneyNow(DAY))?.left).toBe(45450)
+  expect(await updated.hasUnsent()).toBe(false)
 })

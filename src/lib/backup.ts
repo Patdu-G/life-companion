@@ -1,6 +1,7 @@
 import type { Table } from 'dexie'
 import { formatDay, formatTime, readDay, WEEKDAYS } from './dates'
-import { after, db, type Entry, type Goal, type Note, type Deadline, type Plan, type Saved, type Subject, type Task } from './db'
+import { after, db, mixIds, type Bill, type Entry, type Goal, type Limit, type Money, type Note, type Deadline, type Plan, type Saved, type Savings, type Subject, type Task } from './db'
+import { categoryName, formatAmount, isSavings } from './money'
 import { MOODS } from './moods'
 import { repeatText } from './repeats'
 import { joinSameDays, TABLES, type TableName } from './sync'
@@ -11,7 +12,8 @@ const APP = 'life-companion'
 const VERSION = 1
 
 type Rows = {
-  tasks: Task[]; plans: Plan[]; subjects: Subject[]; deadlines: Deadline[]; notes: Note[]; entries: Entry[]; goals: Goal[]
+  tasks: Task[]; plans: Plan[]; subjects: Subject[]; deadlines: Deadline[]; notes: Note[]; entries: Entry[]; goals: Goal[]; ledger: Money[]
+  bills: Bill[]; savings: Savings[]; limits: Limit[]
 }
 /** owner is the account it came from, or null when nobody was signed in. */
 export type Backup = { app: typeof APP; version: number; savedAt: string; owner: string | null; rows: Rows }
@@ -41,7 +43,7 @@ const byDay = (a: { day: string | null }, b: { day: string | null }) => (b.day ?
 
 /** The backup as a page to read, newest first, with the entries themselves at the end for restoring. */
 export function toPage(backup: Backup, name: string) {
-  const { tasks, plans, subjects, deadlines, notes, entries, goals } = backup.rows
+  const { tasks, plans, subjects, deadlines, notes, entries, goals, ledger, bills, savings, limits } = backup.rows
   const taskText = (t: Task) =>
     [safe(t.title), t.doneOn ? `done ${fullDay(t.doneOn)}` : t.day && `for ${fullDay(t.day)}`, t.repeat && repeatText(t.repeat).toLowerCase()].filter(Boolean).join(', ')
   const deadlineText = (d: Deadline) => `${safe(d.title)}, due ${fullDay(d.day)}${d.doneOn ? ', done' : ''}`
@@ -58,6 +60,12 @@ export function toPage(backup: Backup, name: string) {
     section('Tasks', list(tasks.filter((t) => !t.goalId || !goalIds.has(t.goalId)).sort(byDay).map(taskText))),
     section('Plans', list([...plans].sort(byDay).map((p) =>
       `${safe(p.title)}, ${p.repeat ? `${repeatText(p.repeat).toLowerCase()} from ` : ''}${fullDay(p.day)}, ${formatTime(p.start)} to ${formatTime(p.end)}`))),
+    section('Money', list([...ledger].sort(byDay).map((m) =>
+      `${fullDay(m.day)}: ${isSavings(m) ? (m.kind === 'in' ? 'took out' : 'saved') : m.kind === 'in' ? 'received' : 'spent'} ${formatAmount(m.amount)}, ${categoryName(m.kind, m.category)}${m.note ? `, ${safe(m.note)}` : ''}`))),
+    section('Bills', list([...bills].sort(byDay).map((b) =>
+      `${safe(b.title)}, ${formatAmount(b.amount)}, due ${fullDay(b.day)}${b.doneOn ? `, paid ${fullDay(b.doneOn)}` : ''}${b.repeat ? `, ${repeatText(b.repeat).toLowerCase()}` : ''}`))),
+    section('Savings goals', list(savings.map((g) => `${safe(g.title)}, ${formatAmount(g.target)}${g.doneOn ? `, bought ${fullDay(g.doneOn)}` : g.finishBy ? `, by ${fullDay(g.finishBy)}` : ''}`))),
+    section('Monthly limits', list(limits.map((l) => `${categoryName('out', l.category)}, ${formatAmount(l.amount)}`))),
     section('School', subjects.map((s) => {
       const times = s.classTimes.map((t) => `${WEEKDAYS.filter((d) => t.weekdays.includes(d.id)).map((d) => d.long).join(', ')}, ${formatTime(t.start)} to ${formatTime(t.end)}${t.place ? `, ${safe(t.place)}` : ''}`)
       const due = deadlines.filter((d) => d.subjectId === s.id).map(deadlineText)
@@ -99,6 +107,7 @@ const clock: Check = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/
 const id: Check = (v) => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)
 const moment: Check = (v) => typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(v) && !Number.isNaN(Date.parse(v))
 const weekday: Check = (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 7
+const money: Check = (v) => Number.isSafeInteger(v) && (v as number) > 0
 const listOf = (check: Check): Check => (v) => Array.isArray(v) && v.every(check)
 const maybe = (check: Check): Check => (v) => v === null || v === undefined || check(v)
 const shaped = (shape: Record<string, Check>): Check => (v) =>
@@ -115,6 +124,10 @@ const SHAPES: Record<TableName, Record<string, Check>> = {
   notes: { subjectId: id, title: text, text },
   entries: { day, mood: (v) => v === null || MOODS.some((m) => m.id === v), text },
   goals: { title: text, finishBy: maybe(day), doneOn: maybe(day) },
+  ledger: { kind: (v) => v === 'in' || v === 'out', amount: money, category: text, note: text, day, forId: maybe(id) },
+  bills: { title: text, amount: money, day, repeat: maybe(repeat), doneOn: maybe(day) },
+  savings: { title: text, target: money, finishBy: maybe(day), doneOn: maybe(day) },
+  limits: { category: text, amount: money },
 }
 
 /** Keeps only the fields the app knows, or nothing when the row can't be used. */
@@ -151,20 +164,13 @@ export function readBackup(page: string): { backup: Backup; count: number; damag
 /**
  * Entry ids belong to one account online. For another account, each id is mixed with both
  * account ids, so restoring the same file twice still finds the entries it made the first time.
- * The last part stays as it is, because repeating tasks count it up (see nextId).
  */
-function newOwnerId(entry: string, from: string, to: string) {
-  const [a, b, c] = [entry, from, to].map((v) => v.replaceAll('-', '').slice(0, 20))
-  const mixed = Array.from(a, (digit, i) => (parseInt(digit, 16) ^ parseInt(b[i], 16) ^ parseInt(c[i], 16)).toString(16)).join('')
-  return `${mixed.slice(0, 8)}-${mixed.slice(8, 12)}-${mixed.slice(12, 16)}-${mixed.slice(16, 20)}${entry.slice(23)}`
-}
-
 function forAccount(rows: Rows, from: string | null, to: string | null): Rows {
   if (!from || !to || from === to) return rows
-  const move = (value: string | null | undefined) => (value ? newOwnerId(value, from, to) : value)
+  const move = (value: string | null | undefined) => (value ? mixIds(value, from, to) : value)
   return Object.fromEntries(TABLES.map((name) => [name, (rows[name] as Saved[]).map((row) => {
-    const { goalId, subjectId } = row as Saved & { goalId?: string | null; subjectId?: string | null }
-    return { ...row, id: move(row.id), ...(goalId && { goalId: move(goalId) }), ...(subjectId && { subjectId: move(subjectId) }) }
+    const { goalId, subjectId, forId } = row as Saved & { goalId?: string | null; subjectId?: string | null; forId?: string | null }
+    return { ...row, id: move(row.id), ...(goalId && { goalId: move(goalId) }), ...(subjectId && { subjectId: move(subjectId) }), ...(forId && { forId: move(forId) }) }
   })])) as Rows
 }
 

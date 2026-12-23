@@ -10,6 +10,7 @@ import { FirstSteps } from './pages/FirstSteps'
 import { GoalForm } from './pages/GoalForm'
 import { GoalPage } from './pages/GoalPage'
 import { Goals } from './pages/Goals'
+import { BillForm } from './pages/BillForm'
 import { ChoreForm } from './pages/ChoreForm'
 import { FamilyPage } from './pages/Family'
 import { Home } from './pages/Home'
@@ -19,9 +20,14 @@ import { HomeListForm } from './pages/HomeListForm'
 import { Install } from './pages/Install'
 import { Journal } from './pages/Journal'
 import { JournalEntry, JournalForm } from './pages/JournalEntry'
+import { Money } from './pages/Money'
+import { MoneyForm } from './pages/MoneyForm'
+import { MoneyLimits } from './pages/MoneyLimits'
 import { More } from './pages/More'
 import { NoteForm } from './pages/NoteForm'
 import { PlanForm } from './pages/PlanForm'
+import { SavingsForm } from './pages/SavingsForm'
+import { SavingsPage } from './pages/SavingsPage'
 import { School } from './pages/School'
 import { Settings } from './pages/Settings'
 import { SubjectForm } from './pages/SubjectForm'
@@ -73,7 +79,18 @@ function Screens() {
         <Route path="home/lists/new" element={<HomeListForm />} />
         <Route path="home/lists/:id" element={<HomeList />} />
         <Route path="home/lists/:id/edit" element={<HomeListForm />} />
+        <Route path="home/bills/new" element={<BillForm key="home" home />} />
+        <Route path="home/bills/:id" element={<BillForm key="home" home />} />
         <Route path="home/items/:id" element={<HomeItem />} />
+        <Route path="money" element={<Money />} />
+        <Route path="money/new" element={<MoneyForm />} />
+        <Route path="money/limits" element={<MoneyLimits />} />
+        <Route path="money/bills/new" element={<BillForm key="mine" />} />
+        <Route path="money/bills/:id" element={<BillForm key="mine" />} />
+        <Route path="money/savings/new" element={<SavingsForm />} />
+        <Route path="money/savings/:id" element={<SavingsPage />} />
+        <Route path="money/savings/:id/edit" element={<SavingsForm />} />
+        <Route path="money/:id" element={<MoneyForm />} />
         <Route path="more" element={<More />} />
         <Route path="settings" element={<Settings />} />
         <Route path="settings/appearance" element={<Appearance />} />

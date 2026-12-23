@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Table } from 'dexie'
 import { after, db, fillRepeats, joinTexts, type Entry, type Saved } from './db'
+import { dropOldPayments } from './money'
 
 // Keeps this device and the account the same. Every row remembers in `sent` which version the
 // account has, so anything where `sent` and `updatedAt` differ still has to go up.
@@ -14,13 +15,19 @@ const COLUMNS = {
   notes: { subjectId: 'subject_id', title: 'title', text: 'text' },
   entries: { day: 'day', mood: 'mood', text: 'text' },
   goals: { title: 'title', finishBy: 'finish_by', doneOn: 'done_on' },
+  // Not called money, because Postgres has a type with that name.
+  ledger: { kind: 'kind', amount: 'amount', category: 'category', note: 'note', day: 'day', forId: 'for_id' },
+  bills: { title: 'title', amount: 'amount', day: 'day', repeat: 'repeat_rule', doneOn: 'done_on' },
+  savings: { title: 'title', target: 'target', finishBy: 'finish_by', doneOn: 'done_on' },
+  limits: { category: 'category', amount: 'amount' },
   items: { list: 'list', title: 'title', amount: 'amount', price: 'price', link: 'link', onList: 'on_list', addedBy: 'added_by', tickedBy: 'ticked_by' },
   chores: { title: 'title', day: 'day', repeat: 'repeat_rule', forId: 'for_id', addedBy: 'added_by', doneOn: 'done_on', doneBy: 'done_by' },
   lists: { title: 'title', addedBy: 'added_by' },
+  housebills: { title: 'title', amount: 'amount', day: 'day', repeat: 'repeat_rule', doneOn: 'done_on', doneBy: 'done_by', addedBy: 'added_by' },
 } as const
 type SyncTable = keyof typeof COLUMNS
 /** What belongs to the family. These sync on their own, after everything that belongs to one person. */
-const SHARED = ['items', 'chores', 'lists'] as const
+const SHARED = ['items', 'chores', 'lists', 'housebills'] as const
 export type TableName = Exclude<SyncTable, (typeof SHARED)[number]>
 export const TABLES = (Object.keys(COLUMNS) as SyncTable[]).filter((name) => !(SHARED as readonly string[]).includes(name)) as TableName[]
 
@@ -179,11 +186,14 @@ async function push(server: Server, name: SyncTable) {
   if (refused) throw refused
 }
 
-/** Runs for every table even when one fails, then reports the first problem. */
+// The database codes for a table or column that isn't there, when the app was updated before the database.
+const notSetUp = (error: unknown) => error instanceof SyncError && ['PGRST205', 'PGRST204', '42P01'].includes(error.code)
+
+/** Runs for every table even when one fails, then reports the first problem. A table that isn't there yet can wait. */
 async function each<T extends SyncTable>(tables: readonly T[], work: (name: T) => Promise<void>) {
   const results = await Promise.allSettled(tables.map(work))
-  const failed = results.find((r) => r.status === 'rejected')
-  if (failed) throw failed.reason
+  const failed = results.find((r) => r.status === 'rejected' && !notSetUp(r.reason))
+  if (failed?.status === 'rejected') throw failed.reason
 }
 
 export async function syncEntries(server: Server) {
@@ -192,9 +202,6 @@ export async function syncEntries(server: Server) {
   await fillRepeats()
   await each(TABLES, (name) => push(server, name))
 }
-
-// The database codes for a table that isn't there, when the app was updated before the database.
-const notSetUp = (error: unknown) => error instanceof SyncError && ['PGRST205', '42P01'].includes(error.code)
 
 export type Family = { id: string; members: { id: string; name: string }[] }
 const FAMILY = 'family'
@@ -233,13 +240,10 @@ export async function syncFamily(server: FamilyServer, me: { id: string; name: s
   if (!family) return
   const shared = server.shared(family.id)
   await each(SHARED, async (name) => {
-    try {
-      await pull(shared, name)
-      await push(shared, name)
-    } catch (error) {
-      if (!notSetUp(error)) throw error
-    }
+    await pull(shared, name)
+    await push(shared, name)
   })
+  await dropOldPayments(me.id)
 }
 
 export async function hasUnsent() {

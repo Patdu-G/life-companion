@@ -23,6 +23,8 @@ I made it for my family. It had to be simple enough for people who aren't into t
 - **Journal:** one entry a day with a mood, and a calendar to look back on.
 - **Goals:** steps that can be sent to a day as tasks.
 - **Home:** chores, groceries, things to buy and lists the family names, all shared. A chore with your name also shows in your Today. People join with a code, and only Home is shared.
+- **Money:** type in what you spend and what comes in, and see what's left. Set monthly limits, save up for things and keep track of bills. Private to you, even from family.
+- **Household bills:** shared in Home, with who paid. Paying one comes off only that person's money.
 - **Repeats:** tasks and plans can come back every day, week or month. Missed ones don't pile up.
 - **Backup:** one file with everything, which opens as a page to read and can bring entries back.
 - **Fits the person:** two themes in light and dark, a choice of tabs, and one first question ("Are you studying?") that sets up the app.
@@ -64,5 +66,6 @@ npm test
 | `src/lib/repeats.ts` | Working out when something repeats |
 | `src/lib/backup.ts` | Making and restoring the backup file |
 | `src/lib/home.ts`, `src/lib/chores.ts` | The family's shared lists and chores |
+| `src/lib/money.ts` | Amounts, what's left, limits, savings and bills |
 | `supabase/setup.sql` | Tables and privacy rules |
 | `DESIGN.md` | Colors, type and layout rules |

@@ -1,4 +1,4 @@
-import Dexie, { type EntityTable, type Table } from 'dexie'
+import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie'
 import { addDays, weekdayOf } from './dates'
 import { databaseName } from './device'
 import type { MoodId } from './moods'
@@ -60,6 +60,18 @@ export type Note = Saved & { subjectId: string; title: string; text: string }
 /** A journal entry. Each day has one, with a mood, some words, or both. */
 export type Entry = Saved & { day: string; mood: MoodId | null; text: string }
 
+/** Money that came in or was spent, in whole centavos. */
+export type Money = Saved & { kind: 'in' | 'out'; amount: number; category: string; note: string; day: string; forId?: string | null }
+
+/** A bill to pay. It repeats like a task, but a late one never makes the next one skip a turn. */
+export type Bill = Saved & { title: string; amount: number; day: string; repeat: Repeat | null; doneOn: string | null }
+/** A bill the family shares in Home. doneBy is who paid it. */
+export type HouseBill = Bill & { doneBy: string | null; addedBy: string | null }
+/** Something to save up for. The money itself is in the ledger. */
+export type Savings = Saved & { title: string; target: number; finishBy: string | null; doneOn: string | null }
+/** The most to spend on a category each month. */
+export type Limit = Saved & { category: string; amount: number }
+
 /** Something on a list the family shares. Off the list, it's remembered for adding again. */
 export type Item = Saved & {
   /** 'groceries', 'things', or the id of a list the family named. */
@@ -97,6 +109,11 @@ export const db = new Dexie(databaseName) as Dexie & {
   notes: EntityTable<Note, 'id'>
   entries: EntityTable<Entry, 'id'>
   goals: EntityTable<Goal, 'id'>
+  ledger: EntityTable<Money, 'id'>
+  bills: EntityTable<Bill, 'id'>
+  housebills: EntityTable<HouseBill, 'id'>
+  savings: EntityTable<Savings, 'id'>
+  limits: EntityTable<Limit, 'id'>
   items: EntityTable<Item, 'id'>
   chores: EntityTable<Chore, 'id'>
   lists: EntityTable<NamedList, 'id'>
@@ -111,11 +128,15 @@ db.version(5).stores({ tasks: 'id, day, doneOn, goalId', goals: 'id, finishBy' }
 db.version(6).stores({ state: 'key' })
 db.version(7).stores({ items: 'id, list' })
 db.version(8).stores({ chores: 'id' })
-// Items got a price and a link. The version before this could have fetched some without them, so read them all again.
-db.version(9).stores({ lists: 'id' }).upgrade(async (tx) => {
-  await tx.table('items').toCollection().modify((item) => { delete item.sent })
-  await tx.table('state').delete('pulled:items')
-})
+// When a table gets new fields, the version before could have fetched rows without them, so read them all again.
+const readAgain = (name: string) => async (tx: Transaction) => {
+  await tx.table(name).toCollection().modify((row) => { delete row.sent })
+  await tx.table('state').delete(`pulled:${name}`)
+}
+db.version(9).stores({ lists: 'id' }).upgrade(readAgain('items'))
+
+db.version(10).stores({ ledger: 'id, day' })
+db.version(11).stores({ bills: 'id', housebills: 'id', savings: 'id', limits: 'id' }).upgrade(readAgain('ledger'))
 
 /** crypto.randomUUID is missing on plain http pages, such as when testing over Wi-Fi. */
 export function newId() {
@@ -124,6 +145,13 @@ export function newId() {
   bytes[8] = (bytes[8] & 0x3f) | 0x80
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}
+
+/** One id made from several, always the same for the same ones. The last part stays, because repeats count it up (see nextId). */
+export function mixIds(id: string, ...others: string[]) {
+  const rest = others.map((other) => other.replaceAll('-', ''))
+  const mixed = Array.from(id.replaceAll('-', '').slice(0, 20), (digit, i) => rest.reduce((sum, other) => sum ^ parseInt(other[i], 16), parseInt(digit, 16)).toString(16)).join('')
+  return `${mixed.slice(0, 8)}-${mixed.slice(8, 12)}-${mixed.slice(12, 16)}-${mixed.slice(16, 20)}${id.slice(23)}`
 }
 
 const stamp = () => new Date().toISOString()
@@ -156,11 +184,11 @@ type Repeating = Saved & { day: string | null; doneOn: string | null; repeat?: R
 type Series = Table<Repeating, string>
 
 /** Makes the next one of a repeating task or chore that was just finished. Runs inside a transaction. */
-async function passOn(table: Series, task: Repeating, doneOn: string) {
+async function passOn(table: Series, task: Repeating, doneOn: string, everyTurn = false) {
   const { repeat } = task
   if (!repeat) return
   const id = nextId(task.id)
-  const day = firstOn(repeat, addDays(task.day && task.day > doneOn ? task.day : doneOn, 1))
+  const day = firstOn(repeat, addDays(task.day && (everyTurn || task.day > doneOn) ? task.day : doneOn, 1))
   const there = await table.get(id)
   if (day && (!there || there.deletedAt)) {
     const now = fresh()
@@ -168,15 +196,18 @@ async function passOn(table: Series, task: Repeating, doneOn: string) {
   }
 }
 
-/** Ticks or unticks a task or chore. A repeating one makes its next one when ticked, and takes it back when unticked. */
-export function tickSeries<T extends Repeating>(of: EntityTable<T, 'id'>, id: string, doneOn: string | null, part: Partial<T> = {}) {
+/**
+ * Ticks or unticks a task or chore. A repeating one makes its next one when ticked, and takes it back when unticked.
+ * With everyTurn, as for bills, the next one follows the day it was for, even when that has passed too.
+ */
+export function tickSeries<T extends Repeating>(of: EntityTable<T, 'id'>, id: string, doneOn: string | null, part: Partial<T> = {}, everyTurn = false) {
   const table = of as unknown as Series
   const edit = (which: string, now: Partial<Repeating>) => change(table as unknown as EntityTable<Repeating, 'id'>, which, now)
   return db.transaction('rw', table, async () => {
     const task = await table.get(id)
     if (!task) return
     if (doneOn) {
-      await passOn(table, task, doneOn)
+      await passOn(table, task, doneOn, everyTurn)
       await edit(id, { ...part, doneOn, repeat: null })
       return
     }

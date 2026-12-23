@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
+import { Bills } from '../components/Bills'
 import { ChoreRow } from '../components/ChoreRow'
 import { ItemList } from '../components/ItemList'
 import { Button, ButtonLink, Card, ErrorText, Field, LinkRow, PageHeader } from '../components/ui'
@@ -27,6 +28,7 @@ export function Home() {
           <Chores family={family} />
           <ItemList list={GROCERIES} family={family} heading="Groceries" />
           <MoreLists />
+          <Bills family={family} />
           <Card>
             <LinkRow to="/home/family" icon="people" title="Family" note={family.members.length > 1 ? `Shared by ${new Intl.ListFormat('en-US').format(family.members.map((m) => m.name))}` : 'Only you so far'} />
             {family.members.length === 1 && <ButtonLink to="/home/family" look="secondary" className="mt-2">Invite your family</ButtonLink>}

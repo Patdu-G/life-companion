@@ -94,6 +94,63 @@ create table if not exists public.goals (
   synced_at timestamptz not null default now()
 );
 
+-- Money in and spending, in whole centavos.
+create table if not exists public.ledger (
+  id uuid primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  kind text not null check (kind in ('in', 'out')),
+  amount bigint not null check (amount > 0),
+  category text not null,
+  note text not null default '',
+  day date not null,
+  created_at timestamptz not null,
+  updated_at timestamptz not null,
+  deleted_at timestamptz,
+  synced_at timestamptz not null default now()
+);
+
+-- Added later: which savings goal or bill an entry is for.
+alter table public.ledger add column if not exists for_id uuid;
+
+-- Bills to pay, things to save up for, and the most to spend on a category each month.
+create table if not exists public.bills (
+  id uuid primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  title text not null,
+  amount bigint not null check (amount > 0),
+  day date not null,
+  repeat_rule jsonb,
+  done_on date,
+  created_at timestamptz not null,
+  updated_at timestamptz not null,
+  deleted_at timestamptz,
+  synced_at timestamptz not null default now()
+);
+
+create table if not exists public.savings (
+  id uuid primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  title text not null,
+  target bigint not null check (target > 0),
+  finish_by date,
+  done_on date,
+  created_at timestamptz not null,
+  updated_at timestamptz not null,
+  deleted_at timestamptz,
+  synced_at timestamptz not null default now()
+);
+
+create table if not exists public.limits (
+  id uuid primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  category text not null,
+  amount bigint not null check (amount > 0),
+  created_at timestamptz not null,
+  updated_at timestamptz not null,
+  deleted_at timestamptz,
+  synced_at timestamptz not null default now()
+);
+
 -- One row per person: theme, light or dark, tabs, the answer to "Are you studying?", and what to call them.
 create table if not exists public.preferences (
   user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
@@ -129,7 +186,7 @@ end $$;
 do $$
 declare name text;
 begin
-  foreach name in array array['tasks', 'plans', 'subjects', 'deadlines', 'notes', 'entries', 'goals', 'preferences'] loop
+  foreach name in array array['tasks', 'plans', 'subjects', 'deadlines', 'notes', 'entries', 'goals', 'ledger', 'bills', 'savings', 'limits', 'preferences'] loop
     execute format('alter table public.%I enable row level security', name);
     execute format('drop policy if exists "Only your own" on public.%I', name);
     execute format('create policy "Only your own" on public.%I for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))', name);
@@ -180,7 +237,6 @@ create table if not exists public.items (
   deleted_at timestamptz,
   synced_at timestamptz not null default now()
 );
-create index if not exists items_changes on public.items (family_id, synced_at);
 -- Added later, for things to buy.
 alter table public.items add column if not exists price text check (char_length(price) <= 100);
 alter table public.items add column if not exists link text check (char_length(link) <= 2000);
@@ -196,7 +252,6 @@ create table if not exists public.lists (
   deleted_at timestamptz,
   synced_at timestamptz not null default now()
 );
-create index if not exists lists_changes on public.lists (family_id, synced_at);
 
 -- Chores for the house. for_id is whose chore it is, or null when anyone can do it.
 create table if not exists public.chores (
@@ -214,7 +269,23 @@ create table if not exists public.chores (
   deleted_at timestamptz,
   synced_at timestamptz not null default now()
 );
-create index if not exists chores_changes on public.chores (family_id, synced_at);
+
+-- Bills for the house. done_by is who paid.
+create table if not exists public.housebills (
+  id uuid primary key,
+  family_id uuid not null references public.families (id) on delete cascade,
+  title text not null check (char_length(title) <= 200),
+  amount bigint not null check (amount > 0),
+  day date not null,
+  repeat_rule jsonb,
+  done_on date,
+  done_by uuid,
+  added_by uuid,
+  created_at timestamptz not null,
+  updated_at timestamptz not null,
+  deleted_at timestamptz,
+  synced_at timestamptz not null default now()
+);
 
 -- security definer lets these look past the table rules, so each one checks who is asking.
 create or replace function public.my_family() returns uuid
@@ -295,26 +366,27 @@ end $$;
 alter table public.families enable row level security;
 alter table public.join_tries enable row level security;
 alter table public.members enable row level security;
-alter table public.items enable row level security;
-alter table public.chores enable row level security;
-alter table public.lists enable row level security;
-revoke all on public.families, public.join_tries, public.members, public.items, public.chores, public.lists from anon, authenticated;
+revoke all on public.families, public.join_tries, public.members from anon, authenticated;
 grant select, update (name) on public.members to authenticated;
-grant select, insert, update on public.items, public.chores, public.lists to authenticated;
 
 drop policy if exists "See your family" on public.members;
 create policy "See your family" on public.members for select to authenticated using (family_id = (select public.my_family()));
 drop policy if exists "Change your own name" on public.members;
 create policy "Change your own name" on public.members for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
-drop policy if exists "Only your family" on public.items;
-create policy "Only your family" on public.items for all to authenticated using (family_id = (select public.my_family())) with check (family_id = (select public.my_family()));
-create or replace trigger keep_newest before insert or update on public.items for each row execute function public.keep_newest();
-drop policy if exists "Only your family" on public.chores;
-create policy "Only your family" on public.chores for all to authenticated using (family_id = (select public.my_family())) with check (family_id = (select public.my_family()));
-create or replace trigger keep_newest before insert or update on public.chores for each row execute function public.keep_newest();
-drop policy if exists "Only your family" on public.lists;
-create policy "Only your family" on public.lists for all to authenticated using (family_id = (select public.my_family())) with check (family_id = (select public.my_family()));
-create or replace trigger keep_newest before insert or update on public.lists for each row execute function public.keep_newest();
+
+do $$
+declare name text;
+begin
+  foreach name in array array['items', 'chores', 'lists', 'housebills'] loop
+    execute format('alter table public.%I enable row level security', name);
+    execute format('drop policy if exists "Only your family" on public.%I', name);
+    execute format('create policy "Only your family" on public.%I for all to authenticated using (family_id = (select public.my_family())) with check (family_id = (select public.my_family()))', name);
+    execute format('revoke all on public.%I from anon, authenticated', name);
+    execute format('grant select, insert, update on public.%I to authenticated', name);
+    execute format('create or replace trigger keep_newest before insert or update on public.%I for each row execute function public.keep_newest()', name);
+    execute format('create index if not exists %I on public.%I (family_id, synced_at)', name || '_changes', name);
+  end loop;
+end $$;
 
 revoke all on function public.my_family(), public.looks_after_family(), public.start_family(text), public.family_code(boolean), public.join_family(text, text), public.leave_family(uuid) from public, anon;
 grant execute on function public.my_family(), public.looks_after_family(), public.start_family(text), public.family_code(boolean), public.join_family(text, text), public.leave_family(uuid) to authenticated;

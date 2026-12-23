@@ -5,6 +5,8 @@ const PLACES = [
   ['/journal', 'Journal'],
   ['/home/lists/', 'List'],
   ['/home', 'Home'],
+  ['/money/savings/', 'Savings goal'],
+  ['/money', 'Money'],
   ['/goals/', 'Goal'],
   ['/goals', 'Goals'],
 ] as const
