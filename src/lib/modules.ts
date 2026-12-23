@@ -1,0 +1,13 @@
+import type { IconName } from '../components/Icon'
+
+export const MODULES = [
+  { id: 'calendar', path: '/calendar', name: 'Calendar', note: 'Your week and month', icon: 'calendar' },
+  { id: 'school', path: '/school', name: 'School', note: 'Classes, deadlines and notes', icon: 'school' },
+  { id: 'journal', path: '/journal', name: 'Journal', note: 'Entries and mood', icon: 'journal' },
+  { id: 'goals', path: '/goals', name: 'Goals', note: 'Goals and small steps', icon: 'goals' },
+] as const satisfies readonly { id: string; path: string; name: string; note: string; icon: IconName }[]
+
+export type ModuleId = (typeof MODULES)[number]['id']
+
+/** Today and More are always in the bar, so three places are left. */
+export const MAX_TABS = 3

@@ -1,0 +1,62 @@
+# Life companion
+
+A calm, private place for your day: schedule, tasks, calendar, journal, goals and school in one app. It installs on phones and computers, works without internet, and keeps your devices in sync.
+
+I made it for my family. It had to be simple enough for people who aren't into tech, and still useful enough for me every day.
+
+<p>
+  <img src="docs/images/welcome.png" width="24%" alt="Welcome screen with an illustrated sunrise and a Continue with Google button">
+  <img src="docs/images/today.png" width="24%" alt="Today screen with a schedule, the next deadline and tasks">
+  <img src="docs/images/journal-dark.png" width="24%" alt="Journal in dark mode, with a mood for each day of the month">
+  <img src="docs/images/school-dark.png" width="24%" alt="School in dark mode, with deadlines and subjects">
+</p>
+
+<img src="docs/images/desktop.png" alt="Today screen on a computer, with a sidebar instead of bottom tabs">
+
+<sub>All names and entries in the screenshots are made up.</sub>
+
+## What it does
+
+- **Today:** the day's schedule, tasks, next deadline and a quick mood check.
+- **Calendar:** a week or month of plans, classes and due dates.
+- **School:** subjects with weekly class times, notes and deadlines.
+- **Journal:** one entry a day with a mood, and a calendar to look back on.
+- **Goals:** steps that can be sent to a day as tasks.
+- **Fits the person:** two themes in light and dark, a choice of tabs, and one first question ("Are you studying?") that sets up the app.
+
+## How it works
+
+- **Offline first.** Every entry is saved on the device before anything is sent, so the app never waits for the internet. A service worker keeps the app itself on the device too.
+- **Sync that doesn't lose writing.** The newest change to an entry wins, but if the same journal day or note was written on two devices, both texts are kept.
+- **Private by default.** Row-level security in Postgres lets each account reach only its own rows, and accounts sharing a device get separate local databases.
+- **Quiet updates.** A new version is swapped in while the app is in the background, and never while a form is open.
+- **Made to be easy.** Large touch targets, labels on every tab, support for 200% text size, and automated accessibility checks while building.
+
+## Built with
+
+React, TypeScript, Tailwind CSS and Vite, with Dexie (IndexedDB) on the device and Supabase (Postgres and Google sign-in) for accounts. Designed in Figma first.
+
+The tests run the sync code between simulated devices against a real local Postgres, using the same `supabase/setup.sql` as the live database.
+
+## Run it
+
+```sh
+npm install
+npm run dev
+```
+
+It opens at http://localhost:5180 and works without an account, saving on that device only. To turn on sign-in and sync, follow [docs/sign-in-setup.md](docs/sign-in-setup.md).
+
+```sh
+npm test
+```
+
+## Where things are
+
+| Path | What's there |
+|---|---|
+| `src/pages` | One file per screen |
+| `src/lib/db.ts` | Entries saved on the device |
+| `src/lib/sync.ts` | Sending and receiving changes |
+| `supabase/setup.sql` | Tables and privacy rules |
+| `DESIGN.md` | Colors, type and layout rules |

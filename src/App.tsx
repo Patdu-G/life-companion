@@ -1,0 +1,72 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { Shell } from './components/Shell'
+import { useAccount } from './lib/account'
+import { useSync } from './lib/SyncProvider'
+import { Appearance } from './pages/Appearance'
+import { Calendar } from './pages/Calendar'
+import { DeadlineForm } from './pages/DeadlineForm'
+import { FirstSteps } from './pages/FirstSteps'
+import { GoalForm } from './pages/GoalForm'
+import { GoalPage } from './pages/GoalPage'
+import { Goals } from './pages/Goals'
+import { Install } from './pages/Install'
+import { Journal } from './pages/Journal'
+import { JournalEntry, JournalForm } from './pages/JournalEntry'
+import { More } from './pages/More'
+import { NoteForm } from './pages/NoteForm'
+import { PlanForm } from './pages/PlanForm'
+import { School } from './pages/School'
+import { Settings } from './pages/Settings'
+import { SubjectForm } from './pages/SubjectForm'
+import { SubjectPage } from './pages/SubjectPage'
+import { TaskForm } from './pages/TaskForm'
+import { Today } from './pages/Today'
+import { Welcome } from './pages/Welcome'
+import { YourName } from './pages/YourName'
+import { YourTabs } from './pages/YourTabs'
+
+export function App() {
+  const account = useAccount()
+  const { started, checking, start } = useSync()
+  if (account.status === 'loading' || (account.status === 'signedIn' && !started && checking)) return <p role="status" className="p-10 text-center text-muted">Opening your day…</p>
+  if (account.status === 'signedOut') return <Welcome problem={account.problem} />
+  if (account.status === 'signedIn' && !started) return <FirstSteps onDone={start} />
+  return <Screens />
+}
+
+function Screens() {
+  return (
+    <Routes>
+      <Route element={<Shell />}>
+        <Route index element={<Today />} />
+        <Route path="tasks/new" element={<TaskForm />} />
+        <Route path="tasks/:id" element={<TaskForm />} />
+        <Route path="plans/new" element={<PlanForm />} />
+        <Route path="plans/:id" element={<PlanForm />} />
+        <Route path="calendar" element={<Calendar />} />
+        <Route path="school" element={<School />} />
+        <Route path="school/subjects/new" element={<SubjectForm />} />
+        <Route path="school/subjects/:id" element={<SubjectPage />} />
+        <Route path="school/subjects/:id/edit" element={<SubjectForm />} />
+        <Route path="school/subjects/:subjectId/notes/new" element={<NoteForm />} />
+        <Route path="school/notes/:id" element={<NoteForm />} />
+        <Route path="school/deadlines/new" element={<DeadlineForm />} />
+        <Route path="school/deadlines/:id" element={<DeadlineForm />} />
+        <Route path="journal" element={<Journal />} />
+        <Route path="journal/:day" element={<JournalEntry />} />
+        <Route path="journal/:day/edit" element={<JournalForm />} />
+        <Route path="goals" element={<Goals />} />
+        <Route path="goals/new" element={<GoalForm />} />
+        <Route path="goals/:id" element={<GoalPage />} />
+        <Route path="goals/:id/edit" element={<GoalForm />} />
+        <Route path="more" element={<More />} />
+        <Route path="settings" element={<Settings />} />
+        <Route path="settings/appearance" element={<Appearance />} />
+        <Route path="settings/install" element={<Install />} />
+        <Route path="settings/name" element={<YourName />} />
+        <Route path="settings/tabs" element={<YourTabs />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  )
+}

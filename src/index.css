@@ -1,0 +1,78 @@
+@import 'tailwindcss';
+
+/* Colors come from the Figma "Theme" collection. Change them in both places. */
+[data-theme='earthy'][data-mode='light'] {
+  --bg: #f3ebdd; --surface: #fbf6ee; --text: #3a2e24; --muted: #6e5e4e;
+  --accent: #984325; --support: #5c6437; --line: #e4d8c6; --control: #8f7d67;
+  --accent-soft: #f1dccf; --support-soft: #e3e4cf;
+}
+[data-theme='earthy'][data-mode='dark'] {
+  --bg: #1e1913; --surface: #2a231b; --text: #f3ebdd; --muted: #c2b3a0;
+  --accent: #e08a64; --support: #a8b07a; --line: #3d3327; --control: #8a7963;
+  --accent-soft: #4a2e22; --support-soft: #3a3d28;
+}
+[data-theme='wood'][data-mode='light'] {
+  --bg: #f7f3ec; --surface: #fffdf9; --text: #2e241c; --muted: #6b5b4c;
+  --accent: #5a3e2b; --support: #8a6e52; --line: #e7ddcf; --control: #8f7e6c;
+  --accent-soft: #eadfd2; --support-soft: #efe7dc;
+}
+[data-theme='wood'][data-mode='dark'] {
+  --bg: #1b1714; --surface: #26201b; --text: #f2ebe2; --muted: #bdae9e;
+  --accent: #d2ae8a; --support: #b39575; --line: #3a312a; --control: #8a7a6b;
+  --accent-soft: #3d3127; --support-soft: #352c24;
+}
+
+@theme inline {
+  --color-page: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-support: var(--support);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-accent-soft: var(--accent-soft);
+  --color-support-soft: var(--support-soft);
+}
+
+/* Sizes are in rem so text follows the phone's font size setting. */
+@theme {
+  --font-sans: 'Manrope Variable', system-ui, sans-serif;
+
+  --text-display: 1.75rem;
+  --text-display--line-height: 2.125rem;
+  --text-display--font-weight: 800;
+  --text-heading: 1.0625rem;
+  --text-heading--line-height: 1.5rem;
+  --text-heading--font-weight: 700;
+  --text-row: 1rem;
+  --text-row--line-height: 1.375rem;
+  --text-row--font-weight: 600;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5625rem;
+  --text-body--font-weight: 500;
+  --text-caption: 0.875rem;
+  --text-caption--line-height: 1.25rem;
+  --text-caption--font-weight: 500;
+  /* Tab labels grow with the phone setting but stop before five tabs overflow. */
+  --text-tab: min(0.75rem, 3.8vw);
+  --text-tab--line-height: 1.34;
+  --text-tab--font-weight: 700;
+  /* Dates in a month grid stop growing before seven columns run together. */
+  --text-date: min(0.875rem, 5vw);
+  --text-date--line-height: 1.43;
+  --text-date--font-weight: 600;
+
+  --radius-card: 1.25rem;
+  --radius-control: 0.875rem;
+}
+
+@layer base {
+  /* Keeps focused items clear of the tab bar and the pinned button above it. */
+  html { background: var(--bg); scroll-padding-bottom: 11rem; }
+  html[data-mode='light'] { color-scheme: light; }
+  html[data-mode='dark'] { color-scheme: dark; }
+  body { @apply bg-page text-ink text-body font-sans antialiased; }
+  button, label { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+}

@@ -1,0 +1,8 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+*.log
+# Personal planning notes, kept on this computer only
+docs/brief.md

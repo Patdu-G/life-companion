@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-theme="earthy" data-mode="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Tasks, journal, goals and school in one calm app." />
+    <meta name="theme-color" content="#F3EBDD" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Companion" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>Life companion</title>
+    <script>
+      // Runs before the first paint so a dark theme never flashes light.
+      // Keep the keys and field names in step with src/lib/device.ts and src/lib/preferences.tsx.
+      try {
+        var p = JSON.parse(localStorage.getItem((localStorage.getItem('life-companion:database') || 'life-companion') + ':preferences') || '{}')
+        var dark = p.mode === 'dark' || (p.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = p.theme === 'wood' ? 'wood' : 'earthy'
+        document.documentElement.dataset.mode = dark ? 'dark' : 'light'
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

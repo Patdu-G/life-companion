@@ -1,0 +1,258 @@
+import Dexie, { type EntityTable, type Table } from 'dexie'
+import { addDays, weekdayOf } from './dates'
+import { databaseName } from './device'
+import type { MoodId } from './moods'
+
+// Everything is saved on the device first, so the app works without internet.
+// Sync (sync.ts) relies on three things here: ids are unique across devices,
+// updatedAt moves forward on every edit, and deleting only sets deletedAt.
+export type Saved = {
+  id: string
+  createdAt: string
+  updatedAt: string
+  deletedAt: string | null
+  /** The updatedAt of the version the account has. Missing until the first sync. */
+  sent?: string
+}
+
+export type Task = Saved & {
+  title: string
+  /** The day it was planned for. Carrying over never changes this. Null for a goal step not planned yet. */
+  day: string | null
+  doneOn: string | null
+  /** A goal's steps are tasks too, so ticking one in Today or in Goals is the same tick. */
+  goalId?: string | null
+  order?: number
+}
+
+export type Goal = Saved & { title: string; finishBy: string | null; doneOn: string | null }
+
+export type Plan = Saved & { title: string; day: string; start: string; end: string }
+
+/** One weekly meeting time, which can fall on several weekdays. Monday is 1. */
+export type ClassTime = { weekdays: number[]; start: string; end: string; place: string }
+
+export type Subject = Saved & {
+  title: string
+  classTimes: ClassTime[]
+  firstDay: string
+  lastDay: string | null
+  /** Days with no class, such as holidays. */
+  skipped: string[]
+}
+
+export type Deadline = Saved & { title: string; subjectId: string | null; day: string; doneOn: string | null }
+
+export type Note = Saved & { subjectId: string; title: string; text: string }
+
+/** A journal entry. Each day has one, with a mood, some words, or both. */
+export type Entry = Saved & { day: string; mood: MoodId | null; text: string }
+
+export const db = new Dexie(databaseName) as Dexie & {
+  tasks: EntityTable<Task, 'id'>
+  plans: EntityTable<Plan, 'id'>
+  subjects: EntityTable<Subject, 'id'>
+  deadlines: EntityTable<Deadline, 'id'>
+  notes: EntityTable<Note, 'id'>
+  entries: EntityTable<Entry, 'id'>
+  goals: EntityTable<Goal, 'id'>
+  /** How far sync has read each table. */
+  state: EntityTable<{ key: string; value: string }, 'key'>
+}
+db.version(1).stores({ tasks: 'id, day', plans: 'id, day' })
+db.version(2).stores({ tasks: 'id, day, doneOn' })
+db.version(3).stores({ subjects: 'id', deadlines: 'id, day', notes: 'id, subjectId' })
+db.version(4).stores({ entries: 'id, day' })
+db.version(5).stores({ tasks: 'id, day, doneOn, goalId', goals: 'id, finishBy' })
+db.version(6).stores({ state: 'key' })
+
+/** crypto.randomUUID is missing on plain http pages, such as when testing over Wi-Fi. */
+export function newId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}
+
+const stamp = () => new Date().toISOString()
+/** The time now, or just past an earlier edit when this device's clock is behind the one that made it. */
+export const after = (previous: string) => {
+  const now = stamp()
+  return now > previous ? now : new Date(Date.parse(previous) + 1).toISOString()
+}
+
+/** Keeps two versions of someone's writing, without repeating what one already has. */
+export const joinTexts = (a: string, b: string) => (a.includes(b) ? a : b.includes(a) ? b : `${a}\n\n${b}`)
+const fresh = (): Saved => {
+  const now = stamp()
+  return { id: newId(), createdAt: now, updatedAt: now, deletedAt: null }
+}
+
+type Editable<T extends Saved> = Partial<Omit<T, 'id' | 'createdAt' | 'updatedAt' | 'sent'>>
+const change = <T extends Saved>(table: EntityTable<T, 'id'>, id: string, part: Editable<T>) =>
+  (table as unknown as Table<Saved, string>).update(id, (row) => {
+    Object.assign(row, part, { updatedAt: after(row.updatedAt) })
+  })
+
+export const addTask = (task: Pick<Task, 'title' | 'day'>) => db.tasks.add({ ...fresh(), doneOn: null, goalId: null, ...task })
+export const changeTask = (id: string, part: Partial<Pick<Task, 'title' | 'day' | 'doneOn' | 'deletedAt'>>) => change(db.tasks, id, part)
+export const deleteTask = (id: string) => changeTask(id, { deletedAt: stamp() })
+export const restoreTask = (id: string) => changeTask(id, { deletedAt: null })
+
+export const addPlan = (plan: Pick<Plan, 'title' | 'day' | 'start' | 'end'>) => db.plans.add({ ...fresh(), ...plan })
+export const changePlan = (id: string, part: Partial<Pick<Plan, 'title' | 'day' | 'start' | 'end' | 'deletedAt'>>) => change(db.plans, id, part)
+export const deletePlan = (id: string) => changePlan(id, { deletedAt: stamp() })
+export const restorePlan = (id: string) => changePlan(id, { deletedAt: null })
+
+export const addSubject = (subject: Omit<Subject, keyof Saved | 'skipped'>) => db.subjects.add({ ...fresh(), skipped: [], ...subject })
+export const changeSubject = (id: string, part: Editable<Subject>) => change(db.subjects, id, part)
+export async function setSkipped(id: string, day: string, skip: boolean) {
+  const subject = await db.subjects.get(id)
+  if (!subject) return
+  const others = subject.skipped.filter((d) => d !== day)
+  await changeSubject(id, { skipped: skip ? [...others, day].sort() : others })
+}
+
+export const addDeadline = (deadline: Pick<Deadline, 'title' | 'subjectId' | 'day'>) => db.deadlines.add({ ...fresh(), doneOn: null, ...deadline })
+export const changeDeadline = (id: string, part: Editable<Deadline>) => change(db.deadlines, id, part)
+
+export const addNote = (note: Pick<Note, 'subjectId' | 'title' | 'text'>) => db.notes.add({ ...fresh(), ...note })
+export const changeNote = (id: string, part: Editable<Note>, startedFrom?: string) =>
+  db.transaction('rw', db.notes, async () => {
+    const note = await db.notes.get(id)
+    if (note) await change(db.notes, id, { ...part, ...keepBoth(note.text, part.text, startedFrom) })
+  })
+
+export const changeEntry = (id: string, part: Editable<Entry>) => change(db.entries, id, part)
+export async function entriesBetween(first: string, last: string) {
+  const entries = await db.entries.where('day').between(first, last, true, true).toArray()
+  return entries.filter((e) => !e.deletedAt).sort(byDay)
+}
+/**
+ * Adds the day's entry or changes the one already there, so a day never gets two.
+ * startedFrom is the text the form opened with. If other words synced in since then, both are kept.
+ */
+export const saveEntry = (day: string, part: Partial<Pick<Entry, 'mood' | 'text' | 'deletedAt'>>, startedFrom?: string) =>
+  db.transaction('rw', db.entries, async () => {
+    const [entry] = await entriesBetween(day, day)
+    if (!entry) await db.entries.add({ ...fresh(), day, mood: null, text: '', ...part })
+    else await changeEntry(entry.id, { ...part, ...keepBoth(entry.text, part.text, startedFrom) })
+  })
+const keepBoth = (now: string, mine?: string, startedFrom?: string) =>
+  mine !== undefined && startedFrom !== undefined && now !== startedFrom ? { text: joinTexts(now, mine) } : {}
+
+export type GoalWithSteps = Goal & { steps: Task[] }
+/** Goals with the nearest finish date first, and ones without a date last. */
+export async function allGoals(): Promise<GoalWithSteps[]> {
+  const [goals, steps] = await Promise.all([db.goals.toArray(), db.tasks.where('goalId').above('').toArray()])
+  return goals
+    .filter((g) => !g.deletedAt)
+    .sort((a, b) => (a.finishBy ?? '9999').localeCompare(b.finishBy ?? '9999') || a.createdAt.localeCompare(b.createdAt))
+    .map((g) => ({
+      ...g,
+      steps: steps
+        .filter((s) => s.goalId === g.id && !s.deletedAt)
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.createdAt.localeCompare(b.createdAt)),
+    }))
+}
+const newStep = (goalId: string, title: string, order: number): Task => ({ ...fresh(), title, day: null, doneOn: null, goalId, order })
+export const addGoal = (goal: Pick<Goal, 'title' | 'finishBy'>, steps: string[]) =>
+  db.transaction('rw', db.goals, db.tasks, async () => {
+    const id = await db.goals.add({ ...fresh(), doneOn: null, ...goal })
+    await db.tasks.bulkAdd(steps.map((title, i) => newStep(id, title, i)))
+    return id
+  })
+export const addStep = (goalId: string, title: string) =>
+  db.transaction('rw', db.tasks, async () => {
+    const steps = await db.tasks.where('goalId').equals(goalId).toArray()
+    await db.tasks.add(newStep(goalId, title, Math.max(-1, ...steps.map((s) => s.order ?? 0)) + 1))
+  })
+export const changeGoal = (id: string, part: Editable<Goal>) => change(db.goals, id, part)
+
+/** A task with a day, and the name of its goal when it's a step. */
+export type DayTask = Task & { day: string; goal: string }
+const withGoal = (tasks: Task[], goals: Goal[]) =>
+  tasks.map((t) => ({ ...t, goal: goals.find((g) => g.id === t.goalId && !g.deletedAt)?.title ?? '' }))
+
+const byDay = <T extends { day: string; createdAt: string }>(a: T, b: T) =>
+  a.day.localeCompare(b.day) || a.createdAt.localeCompare(b.createdAt)
+
+/** Today's tasks, plus any earlier ones still unfinished. Finished ones stay until the day ends. */
+export async function tasksForToday(today: string) {
+  // Steps without a day aren't in this index, so they stay out of Today until they're sent.
+  const [tasks, goals] = await Promise.all([db.tasks.where('day').belowOrEqual(today).toArray(), db.goals.toArray()])
+  return (withGoal(tasks, goals) as DayTask[]).filter((t) => !t.deletedAt && (!t.doneOn || t.doneOn === today)).sort(byDay)
+}
+
+/** Something with a time on one day: a plan, or one meeting of a weekly class. */
+export type Slot = { key: string; day: string; title: string; start: string; end: string; place: string; to: string }
+
+const planSlot = (p: Plan): Slot => ({ key: p.id, day: p.day, title: p.title, start: p.start, end: p.end, place: '', to: `/plans/${p.id}` })
+
+/** Works out class days from the weekly times instead of saving every meeting. */
+export function classSlots(subject: Subject, first: string, last: string): Slot[] {
+  const from = first > subject.firstDay ? first : subject.firstDay
+  const until = subject.lastDay && subject.lastDay < last ? subject.lastDay : last
+  const slots: Slot[] = []
+  for (let day = from; day <= until; day = addDays(day, 1)) {
+    if (subject.skipped.includes(day)) continue
+    subject.classTimes.forEach((time, i) => {
+      if (!time.weekdays.includes(weekdayOf(day))) return
+      slots.push({ key: `${subject.id}-${day}-${i}`, day, title: subject.title, start: time.start, end: time.end, place: time.place, to: `/school/subjects/${subject.id}?day=${day}` })
+    })
+  }
+  return slots.sort(byStart)
+}
+
+const byStart = (a: Slot, b: Slot) => (a.day + a.start).localeCompare(b.day + b.start)
+
+export async function allSubjects() {
+  const subjects = await db.subjects.toArray()
+  return subjects.filter((s) => !s.deletedAt).sort((a, b) => a.title.localeCompare(b.title))
+}
+
+export async function scheduleForDay(day: string) {
+  const [plans, subjects] = await Promise.all([db.plans.where('day').equals(day).toArray(), allSubjects()])
+  return [...plans.filter((p) => !p.deletedAt).map(planSlot), ...subjects.flatMap((s) => classSlots(s, day, day))].sort(byStart)
+}
+
+export type NamedDeadline = Deadline & { subject: string }
+const named = (deadlines: Deadline[], subjects: Subject[]): NamedDeadline[] =>
+  deadlines
+    .filter((d) => !d.deletedAt)
+    .sort(byDay)
+    .map((d) => ({ ...d, subject: subjects.find((s) => s.id === d.subjectId)?.title ?? '' }))
+
+/** Unfinished deadlines, late ones first. Ones finished today stay until the day ends. */
+export async function openDeadlines(today: string) {
+  const [deadlines, subjects] = await Promise.all([db.deadlines.toArray(), allSubjects()])
+  return named(deadlines, subjects).filter((d) => !d.doneOn || d.doneOn === today)
+}
+
+export type DayItems = { schedule: Slot[]; tasks: (Task & { goal: string })[]; deadlines: NamedDeadline[]; goals: Goal[] }
+
+/**
+ * Everything the calendar shows between two days, grouped by day.
+ * Past days list the tasks finished on them, because unfinished ones have moved to today.
+ * Classes repeat without end, so they stop at classesUntil.
+ */
+export async function itemsByDay(first: string, last: string, today: string, classesUntil = last) {
+  const [plans, planned, finished, deadlines, subjects, goals] = await Promise.all([
+    db.plans.where('day').between(first, last, true, true).toArray(),
+    db.tasks.where('day').between(first > today ? first : today, last, true, true).toArray(),
+    db.tasks.where('doneOn').between(first, last, true, true).toArray(),
+    db.deadlines.where('day').between(first, last, true, true).toArray(),
+    allSubjects(),
+    db.goals.toArray(),
+  ])
+  const days: Record<string, DayItems> = {}
+  const on = (day: string) => (days[day] ??= { schedule: [], tasks: [], deadlines: [], goals: [] })
+  const slots = [...plans.filter((p) => !p.deletedAt).map(planSlot), ...subjects.flatMap((s) => classSlots(s, first, classesUntil))]
+  for (const slot of slots.sort(byStart)) on(slot.day).schedule.push(slot)
+  for (const t of (withGoal(planned, goals) as DayTask[]).sort(byDay)) if (!t.deletedAt && !(t.doneOn && t.day > today)) on(t.day).tasks.push(t)
+  for (const t of withGoal(finished, goals).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) if (!t.deletedAt && t.doneOn! < today) on(t.doneOn!).tasks.push(t)
+  for (const d of named(deadlines, subjects)) on(d.day).deadlines.push(d)
+  for (const g of goals) if (!g.deletedAt && g.finishBy && first <= g.finishBy && g.finishBy <= last) on(g.finishBy).goals.push(g)
+  return days
+}

@@ -1,0 +1,11 @@
+const PLACES = [
+  ['/school/subjects/', 'Subject'],
+  ['/school', 'School'],
+  ['/calendar', 'Calendar'],
+  ['/journal', 'Journal'],
+  ['/goals/', 'Goal'],
+  ['/goals', 'Goals'],
+] as const
+
+/** Names the back link after the screen the person came from. */
+export const backTo = (from: string) => ({ to: from, label: PLACES.find(([path]) => from.startsWith(path))?.[1] ?? 'Today' })
