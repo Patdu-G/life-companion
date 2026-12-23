@@ -1,6 +1,8 @@
 import { Button, Card, LinkRow, PageHeader } from '../components/ui'
 import { signOut, useAccount, type Account } from '../lib/account'
+import { dayOf, formatFullDay } from '../lib/dates'
 import { isInstalled } from '../lib/install'
+import { lastBackup } from '../lib/lastBackup'
 import { useName, useSync, type SyncStatus } from '../lib/SyncProvider'
 
 const STATUS: Record<SyncStatus, string> = {
@@ -13,6 +15,7 @@ const STATUS: Record<SyncStatus, string> = {
 export function Settings() {
   const account = useAccount()
   const name = useName()
+  const saved = lastBackup()
   return (
     <>
       <PageHeader title="Settings" />
@@ -21,6 +24,7 @@ export function Settings() {
         {account.status === 'signedIn' && <LinkRow to="/settings/name" icon="person" title="Your name" note={name} />}
         <LinkRow to="/settings/appearance" icon="theme" title="Appearance" note="Theme, light or dark" />
         <LinkRow to="/settings/tabs" icon="tabs" title="Your tabs" note="Choose what sits at the bottom on a phone" />
+        <LinkRow to="/settings/backup" icon="backup" title="Backup" note={saved ? `Last saved ${formatFullDay(saved, dayOf(new Date()))}` : 'Save a copy of everything you wrote'} />
         {!isInstalled() && <LinkRow to="/settings/install" icon="phone" title="Add to home screen" note="Steps for iPhone and Android" />}
       </Card>
       {account.status === 'signedIn' && <SignOut />}

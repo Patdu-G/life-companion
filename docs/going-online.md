@@ -7,6 +7,8 @@ Host: Cloudflare Pages, free plan, by uploading the `dist` folder. Checked on 20
 3. In Supabase, Authentication > URL Configuration: make the new `https://` address the Site URL. Keep the localhost ones in Redirect URLs. Google needs no change.
 4. Before leaving an old address, open Settings there and check it says "Your devices are up to date." Entries belong to an address, so the new one gets them through sync.
 
+If `supabase/setup.sql` changed, run it in the Supabase SQL Editor **before** uploading. Until then the new version can't send changes, though they stay safe on the device. Running it again never deletes anything.
+
 To update later: build again and upload `dist` as a new deployment of the same project. Installed apps pick it up in the background, never while a form is open.
 
 The offline copy needs `https://`, so it doesn't work at the home Wi-Fi address.

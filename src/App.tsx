@@ -3,6 +3,7 @@ import { Shell } from './components/Shell'
 import { useAccount } from './lib/account'
 import { useSync } from './lib/SyncProvider'
 import { Appearance } from './pages/Appearance'
+import { BackupPage } from './pages/Backup'
 import { Calendar } from './pages/Calendar'
 import { DeadlineForm } from './pages/DeadlineForm'
 import { FirstSteps } from './pages/FirstSteps'
@@ -62,6 +63,7 @@ function Screens() {
         <Route path="more" element={<More />} />
         <Route path="settings" element={<Settings />} />
         <Route path="settings/appearance" element={<Appearance />} />
+        <Route path="settings/backup" element={<BackupPage />} />
         <Route path="settings/install" element={<Install />} />
         <Route path="settings/name" element={<YourName />} />
         <Route path="settings/tabs" element={<YourTabs />} />

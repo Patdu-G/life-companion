@@ -8,8 +8,9 @@ import { SlotRow } from '../components/SlotRow'
 import { ButtonLink, Card, usePageTitle } from '../components/ui'
 import { useName } from '../lib/SyncProvider'
 import { addDays, dayOf, formatDay, formatShortDay, timeLeft, timeOf, useNow } from '../lib/dates'
-import { allGoals, changeTask, entriesBetween, openDeadlines, saveEntry, scheduleForDay, tasksForToday, type DayTask, type GoalWithSteps, type NamedDeadline } from '../lib/db'
+import { allGoals, entriesBetween, openDeadlines, saveEntry, scheduleForDay, tasksForToday, tickTask, type DayTask, type GoalWithSteps, type NamedDeadline } from '../lib/db'
 import { changeDraft, hasDraft } from '../lib/draft'
+import { repeatText } from '../lib/repeats'
 import type { MoodId } from '../lib/moods'
 
 function greeting(hour: number) {
@@ -115,13 +116,13 @@ function NextGoal({ goal }: { goal: GoalWithSteps }) {
 function TaskRow({ task, today }: { task: DayTask; today: string }) {
   const done = task.doneOn !== null
   const from = task.day === addDays(today, -1) ? 'yesterday' : formatShortDay(task.day)
-  const notes = [!done && task.day < today && `Carried over from ${from}`, task.goal && `Goal: ${task.goal}`].filter(Boolean)
+  const notes = [!done && task.day < today && `Carried over from ${from}`, task.goal && `Goal: ${task.goal}`, task.repeat && repeatText(task.repeat)].filter(Boolean)
   return (
     <CheckRow
       title={task.title}
       note={notes.join('. ') || undefined}
       done={done}
-      onToggle={() => changeTask(task.id, { doneOn: done ? null : today })}
+      onToggle={() => tickTask(task.id, done ? null : today)}
       to={`/tasks/${task.id}`}
       from="/"
     />

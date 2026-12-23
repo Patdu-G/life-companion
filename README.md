@@ -22,6 +22,8 @@ I made it for my family. It had to be simple enough for people who aren't into t
 - **School:** subjects with weekly class times, notes and deadlines.
 - **Journal:** one entry a day with a mood, and a calendar to look back on.
 - **Goals:** steps that can be sent to a day as tasks.
+- **Repeats:** tasks and plans can come back every day, week or month. Missed ones don't pile up.
+- **Backup:** one file with everything, which opens as a page to read and can bring entries back.
 - **Fits the person:** two themes in light and dark, a choice of tabs, and one first question ("Are you studying?") that sets up the app.
 
 ## How it works
@@ -58,5 +60,7 @@ npm test
 | `src/pages` | One file per screen |
 | `src/lib/db.ts` | Entries saved on the device |
 | `src/lib/sync.ts` | Sending and receiving changes |
+| `src/lib/repeats.ts` | Working out when something repeats |
+| `src/lib/backup.ts` | Making and restoring the backup file |
 | `supabase/setup.sql` | Tables and privacy rules |
 | `DESIGN.md` | Colors, type and layout rules |

@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import setupSql from './setup.sql?raw'
 
 export const GAB = '00000000-0000-4000-8000-000000000001'
-export const MOM = '00000000-0000-4000-8000-000000000002'
+export const MOM = '7c1e5a2b-93d4-4f60-8a17-000000000002'
 export { setupSql }
 
 /** A local Postgres with setup.sql run in it, and stand-ins for the parts Supabase provides. */

@@ -33,8 +33,9 @@ async function device(name: string, user = GAB) {
   vi.resetModules()
   const data = await import('./db')
   const { syncEntries, hasUnsent } = await import('./sync')
+  const backup = await import('./backup')
   const server = serverFor(user)
-  return { ...data, server, hasUnsent, sync: (use = server) => syncEntries(use) }
+  return { ...data, backup, server, hasUnsent, sync: (use = server) => syncEntries(use) }
 }
 
 const DAY = '2026-12-23'
@@ -83,6 +84,63 @@ test('edits, ticks, deletes and undo travel both ways', async () => {
   await laptop.restoreTask(id)
   await laptop.sync(); await phone.sync()
   expect(await phone.tasksForToday(DAY)).toHaveLength(1)
+})
+
+test('repeating tasks and plans reach the other device, and one ticked on both makes one next task', async () => {
+  const id = (await phone.addTask({ title: 'Vitamins', day: DAY, repeat: { every: 'day', until: null } }))!
+  const plan = (await phone.addPlan({ title: 'Gym', day: DAY, start: '07:00', end: '08:00', repeat: { every: 'week', weekdays: [3, 5], until: null } }))!
+  await phone.skipPlan(plan, '2026-12-25', true)
+  await both()
+  expect(await laptop.scheduleForDay('2026-12-25')).toEqual([])
+  expect((await laptop.scheduleForDay('2026-12-30')).map((s) => s.title)).toEqual(['Gym'])
+  online = false
+  await phone.tickTask(id, DAY)
+  await laptop.tickTask(id, DAY)
+  online = true
+  await both()
+  for (const on of [phone, laptop]) expect((await on.tasksForToday('2026-12-24')).map((t) => [t.title, t.day])).toEqual([['Vitamins', '2026-12-24']])
+  await laptop.tickTask(id, null)
+  await both()
+  for (const on of [phone, laptop]) expect((await on.tasksForToday('2026-12-24')).map((t) => t.day)).toEqual([DAY])
+})
+
+test('a repeating task ticked by an older version of the app still gets its next one', async () => {
+  const id = (await phone.addTask({ title: 'Vitamins', day: DAY, repeat: { every: 'day', until: null } }))!
+  await both()
+  await laptop.changeTask(id, { doneOn: DAY })
+  await laptop.sync((({ push, pull }) => ({ push, pull }))(laptop.server))
+  await both()
+  for (const on of [phone, laptop]) expect((await on.tasksForToday('2026-12-24')).map((t) => t.day)).toEqual(['2026-12-24'])
+})
+
+test("entries restored into another person's account sync without touching the first one", async () => {
+  const goal = (await phone.addGoal({ title: 'Read', finishBy: null }, ['Pick a book']))!
+  await phone.addTask({ title: 'Vitamins', day: DAY, repeat: { every: 'day', until: null } })
+  await phone.saveEntry(DAY, { mood: 4, text: 'Mine' })
+  await phone.sync()
+  const page = await phone.backup.makeBackup(GAB)
+  const other = await device(`mom-${run}`, MOM)
+  expect(await other.backup.restoreBackup(page, MOM)).toBe(4)
+  await other.sync()
+  expect(await other.hasUnsent()).toBe(false)
+  expect(await other.backup.restoreBackup(page, MOM)).toBe(0)
+  const [restored] = await other.allGoals()
+  expect(restored.id).not.toBe(goal)
+  expect(restored.steps.map((s) => s.title)).toEqual(['Pick a book'])
+  const { rows } = await account.pg.query('select user_id, count(*)::int as n from tasks group by 1 order by 1')
+  expect(rows).toEqual([{ user_id: GAB, n: 2 }, { user_id: MOM, n: 2 }])
+})
+
+test('restoring a deleted entry reaches the other device', async () => {
+  const id = (await phone.addTask({ title: 'Groceries', day: DAY }))!
+  const copy = await phone.backup.makeBackup(GAB)
+  await both()
+  await laptop.deleteTask(id)
+  await both()
+  expect(await phone.tasksForToday(DAY)).toEqual([])
+  expect(await phone.backup.restoreBackup(copy, GAB)).toBe(1)
+  await both()
+  expect((await laptop.tasksForToday(DAY)).map((t) => t.title)).toEqual(['Groceries'])
 })
 
 test('the newest change wins, whichever device syncs first', async () => {

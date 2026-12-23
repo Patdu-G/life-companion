@@ -1,9 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { WeekdayPicker } from '../components/WeekdayPicker'
 import { useToast } from '../components/Toast'
 import { Button, ErrorText, Field, PageHeader } from '../components/ui'
-import { dayOf, endAfter, WEEKDAYS } from '../lib/dates'
+import { dayOf, endAfter } from '../lib/dates'
 import { addSubject, changeSubject, db, type ClassTime, type Subject } from '../lib/db'
 
 export function SubjectForm() {
@@ -81,26 +82,7 @@ function Form({ subject }: { subject?: Subject }) {
       {times.map((time, i) => (
         <fieldset key={i} className="flex min-w-0 flex-col gap-4 rounded-card bg-surface p-4">
           <legend className="sr-only">Class time {i + 1}</legend>
-          <div role="group" aria-labelledby={`days-label-${i}`} id={`days-${i}`} tabIndex={-1} className="outline-none">
-            <p id={`days-label-${i}`} className="mb-1.5 text-caption font-semibold">Class days</p>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(4rem,1fr))] gap-1.5">
-              {WEEKDAYS.map((day) => (
-                <label key={day.id} className="relative flex min-h-11 items-center justify-center rounded-control border-[1.5px] border-control px-1.5 text-caption font-bold transition-colors has-checked:border-accent has-checked:bg-accent has-checked:text-surface has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
-                  <input
-                    type="checkbox"
-                    className="sr-only"
-                    aria-label={day.long}
-                    checked={time.weekdays.includes(day.id)}
-                    onChange={(e) => changeTime(i, {
-                      weekdays: e.target.checked ? [...time.weekdays, day.id].sort((a, b) => a - b) : time.weekdays.filter((d) => d !== day.id),
-                    })}
-                  />
-                  <span aria-hidden="true">{day.short}</span>
-                </label>
-              ))}
-            </div>
-            {errors[`days-${i}`] && <ErrorText>{errors[`days-${i}`]}</ErrorText>}
-          </div>
+          <WeekdayPicker id={`days-${i}`} label="Class days" value={time.weekdays} onChange={(weekdays) => changeTime(i, { weekdays })} error={errors[`days-${i}`]} />
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-3">
             <Field id={`start-${i}`} type="time" label="Starts" value={time.start} error={errors[`start-${i}`]} onChange={(e) => changeTime(i, { start: e.target.value, end: endAfter(e.target.value, time.end) })} />
             <Field id={`end-${i}`} type="time" label="Ends" value={time.end} error={errors[`end-${i}`]} onChange={(e) => changeTime(i, { end: e.target.value })} />

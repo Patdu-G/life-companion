@@ -2,10 +2,12 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { backTo } from '../lib/back'
+import { RepeatField, useRepeat, type RepeatErrors } from '../components/RepeatField'
 import { useToast } from '../components/Toast'
 import { Button, ButtonLink, Card, Field, LinkRow, PageHeader, Segmented } from '../components/ui'
 import { addDays, dayOf, formatDay, formatShortDay, readDay, useNow } from '../lib/dates'
 import { addTask, changeTask, db, deleteTask, restoreTask, type Goal, type Task } from '../lib/db'
+import { firstOn } from '../lib/repeats'
 
 type When = 'none' | 'today' | 'tomorrow' | 'pick'
 const WHEN: { id: When; name: string }[] = [
@@ -45,23 +47,33 @@ function Form({ task, goal, from }: { task?: Task; goal?: Goal; from: string }) 
   const [title, setTitle] = useState(task?.title ?? '')
   const [when, setWhen] = useState<When>(unplanned ? 'none' : task || later ? 'pick' : 'today')
   const [picked, setPicked] = useState(later ?? firstDay)
-  const [errors, setErrors] = useState<{ title?: string; day?: string; save?: string }>({})
+  const [errors, setErrors] = useState<{ title?: string; day?: string; save?: string } & RepeatErrors>({})
+  const chosen = when === 'none' ? null : when === 'today' ? today : when === 'tomorrow' ? addDays(today, 1) : picked
+  const repeats = useRepeat(task?.repeat, firstDay, chosen ?? '')
+  // A goal's steps are done once, and a finished task has already handed its repeat on.
+  const canRepeat = !goal && !unplanned && !task?.doneOn
+  const afterThis = task?.repeat && firstOn(task.repeat, addDays(firstDay, 1))
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
-    const day = when === 'none' ? null : when === 'today' ? today : when === 'tomorrow' ? addDays(today, 1) : picked
+    let day = chosen
     const found = {
       title: title.trim() ? undefined : 'Write what you need to do first.',
       day: day === null || (day && (day >= today || day === task?.day)) ? undefined : 'Pick today or a later day.',
+      ...(canRepeat && day && repeats.check()),
     }
     setErrors(found)
-    if (found.title || found.day) {
-      document.getElementById(found.title ? 'title' : 'day')?.focus()
+    const firstError = (['title', 'day', 'weekdays', 'until'] as const).find((key) => found[key])
+    if (firstError) {
+      document.getElementById(firstError)?.focus()
       return
     }
+    const repeat = canRepeat ? repeats.repeat : null
+    // It starts on the first day that fits, so a Monday task made on a Wednesday waits for Monday.
+    if (repeat && day && (!task || day !== firstDay || repeats.changed)) day = firstOn(repeat, day)
     try {
-      if (task) await changeTask(task.id, { title: title.trim(), ...(day !== (unplanned ? null : firstDay) && { day, doneOn: null }) })
-      else if (day) await addTask({ title: title.trim(), day })
+      if (task) await changeTask(task.id, { title: title.trim(), ...(day !== (unplanned ? null : firstDay) && { day, doneOn: null }), ...(canRepeat && repeats.changed && { repeat }) })
+      else if (day) await addTask({ title: title.trim(), day, repeat })
     } catch {
       setErrors({ save: "That didn't save. Please try again." })
       return
@@ -74,6 +86,14 @@ function Form({ task, goal, from }: { task?: Task; goal?: Goal; from: string }) 
     if (!task) return
     await deleteTask(task.id)
     toast({ text: goal ? 'Step deleted' : 'Task deleted', undo: () => restoreTask(task.id) })
+    navigate(from, { replace: true })
+  }
+
+  const skip = async () => {
+    if (!task || !afterThis) return
+    const { day } = task
+    await changeTask(task.id, { day: afterThis })
+    toast({ text: `Skipped. It's back on ${formatShortDay(afterThis)}.`, undo: () => changeTask(task.id, { day }) })
     navigate(from, { replace: true })
   }
 
@@ -94,13 +114,16 @@ function Form({ task, goal, from }: { task?: Task; goal?: Goal; from: string }) 
       {when === 'pick' && (
         <Field id="day" type="date" label="Day" min={today} value={picked} onChange={(e) => setPicked(e.target.value)} error={errors.day} />
       )}
+      {canRepeat && <RepeatField form={repeats} errors={errors} min={chosen || today} />}
       {task?.day && !task.doneOn && task.day < today ? (
         <Card>
           <p className="text-row">Carried over</p>
           <p className="text-caption text-muted">First added for {formatDay(task.day)}</p>
         </Card>
       ) : when !== 'none' && (
-        <p className="text-caption text-muted">If you don't finish it, it moves to the next day by itself.</p>
+        <p className="text-caption text-muted">{canRepeat && repeats.repeat
+            ? 'If you miss one, it waits in Today. The next one comes after you tick it.'
+            : "If you don't finish it, it moves to the next day by itself."}</p>
       )}
       {goal && (
         <Card>
@@ -111,7 +134,9 @@ function Form({ task, goal, from }: { task?: Task; goal?: Goal; from: string }) 
       <div className="mt-2 grid gap-2">
         <Button type="submit">{task ? 'Save changes' : 'Save task'}</Button>
         {goal && !unplanned && !task?.doneOn && <Button look="secondary" onClick={unplan}>Do it another time</Button>}
-        {task ? <Button look={goal ? 'quiet' : 'secondary'} onClick={remove}>{goal ? 'Delete step' : 'Delete task'}</Button> : <ButtonLink look="quiet" to={from} replace>Cancel</ButtonLink>}
+        {afterThis && canRepeat && <Button look="secondary" onClick={skip}>Skip this time</Button>}
+        {task ? <Button look={goal || task.repeat ? 'quiet' : 'secondary'} onClick={remove}>{goal ? 'Delete step' : 'Delete task'}</Button> : <ButtonLink look="quiet" to={from} replace>Cancel</ButtonLink>}
+        {task?.repeat && <p className="text-center text-caption text-muted">Deleting also stops the repeats. Ones you finished stay in Calendar.</p>}
       </div>
     </form>
   )

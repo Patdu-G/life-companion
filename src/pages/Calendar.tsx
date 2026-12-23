@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { SlotRow } from '../components/SlotRow'
 import { Button, ButtonLink, Card, LinkRow, PageHeader, Segmented, StepLink } from '../components/ui'
 import { addDays, dayOf, formatDay, formatMonth, formatMonthDay, formatWeekday, monthOf, readDay, useNow, weekOf } from '../lib/dates'
+import { repeatText } from '../lib/repeats'
 import { allSubjects, itemsByDay, type DayItems } from '../lib/db'
 
 type View = 'week' | 'month'
@@ -172,6 +173,7 @@ function Items({ items, day, today, from }: { items: DayItems; day: string; toda
             <span className="min-w-0 flex-1">
               <span className="block text-row wrap-anywhere group-hover:underline">{task.title}</span>
               {task.goal && <span className="block text-caption text-muted wrap-anywhere">Goal: {task.goal}</span>}
+              {task.repeat && <span className="block text-caption text-muted wrap-anywhere">{repeatText(task.repeat)}</span>}
             </span>
           </>
         )

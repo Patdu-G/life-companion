@@ -2,6 +2,7 @@ import Dexie, { type EntityTable, type Table } from 'dexie'
 import { addDays, weekdayOf } from './dates'
 import { databaseName } from './device'
 import type { MoodId } from './moods'
+import { daysOn, firstOn, nextId, type Repeat } from './repeats'
 
 // Everything is saved on the device first, so the app works without internet.
 // Sync (sync.ts) relies on three things here: ids are unique across devices,
@@ -23,11 +24,22 @@ export type Task = Saved & {
   /** A goal's steps are tasks too, so ticking one in Today or in Goals is the same tick. */
   goalId?: string | null
   order?: number
+  /** Only the one waiting to be done has this. Ticking it hands the repeat to the next one. */
+  repeat?: Repeat | null
 }
 
 export type Goal = Saved & { title: string; finishBy: string | null; doneOn: string | null }
 
-export type Plan = Saved & { title: string; day: string; start: string; end: string }
+export type Plan = Saved & {
+  title: string
+  /** The first day, when it repeats. */
+  day: string
+  start: string
+  end: string
+  repeat?: Repeat | null
+  /** Days a repeating plan is left out. */
+  skipped?: string[] | null
+}
 
 /** One weekly meeting time, which can fall on several weekdays. Monday is 1. */
 export type ClassTime = { weekdays: number[]; start: string; end: string; place: string }
@@ -95,15 +107,61 @@ const change = <T extends Saved>(table: EntityTable<T, 'id'>, id: string, part: 
     Object.assign(row, part, { updatedAt: after(row.updatedAt) })
   })
 
-export const addTask = (task: Pick<Task, 'title' | 'day'>) => db.tasks.add({ ...fresh(), doneOn: null, goalId: null, ...task })
-export const changeTask = (id: string, part: Partial<Pick<Task, 'title' | 'day' | 'doneOn' | 'deletedAt'>>) => change(db.tasks, id, part)
+export const addTask = (task: Pick<Task, 'title' | 'day' | 'repeat'>) => db.tasks.add({ ...fresh(), doneOn: null, goalId: null, ...task })
+export const changeTask = (id: string, part: Partial<Pick<Task, 'title' | 'day' | 'doneOn' | 'deletedAt' | 'repeat'>>) => change(db.tasks, id, part)
 export const deleteTask = (id: string) => changeTask(id, { deletedAt: stamp() })
 export const restoreTask = (id: string) => changeTask(id, { deletedAt: null })
 
-export const addPlan = (plan: Pick<Plan, 'title' | 'day' | 'start' | 'end'>) => db.plans.add({ ...fresh(), ...plan })
-export const changePlan = (id: string, part: Partial<Pick<Plan, 'title' | 'day' | 'start' | 'end' | 'deletedAt'>>) => change(db.plans, id, part)
+/** Makes the next one of a repeating task that was just finished. Runs inside a transaction. */
+async function passOn(task: Task, doneOn: string) {
+  const { repeat } = task
+  if (!repeat) return
+  const id = nextId(task.id)
+  const day = firstOn(repeat, addDays(task.day && task.day > doneOn ? task.day : doneOn, 1))
+  const there = await db.tasks.get(id)
+  if (day && (!there || there.deletedAt)) {
+    const now = fresh()
+    await db.tasks.put({ ...now, ...there, id, title: task.title, day, doneOn: null, goalId: null, repeat, deletedAt: null, updatedAt: there ? after(there.updatedAt) : now.updatedAt })
+  }
+}
+
+/** Ticks or unticks a task. A repeating one makes its next one when ticked, and takes it back when unticked. */
+export const tickTask = (id: string, doneOn: string | null) =>
+  db.transaction('rw', db.tasks, async () => {
+    const task = await db.tasks.get(id)
+    if (!task) return
+    if (doneOn) {
+      await passOn(task, doneOn)
+      await changeTask(id, { doneOn, repeat: null })
+      return
+    }
+    const next = await db.tasks.get(nextId(id))
+    const takeBack = next?.repeat && !next.doneOn && !next.deletedAt
+    if (takeBack) await deleteTask(next.id)
+    await changeTask(id, { doneOn: null, ...(takeBack && { repeat: next.repeat }) })
+  })
+
+/** A device that hasn't updated yet ticks a repeating task without making the next one, so make it here. */
+export const fillRepeats = () =>
+  db.transaction('rw', db.tasks, async () => {
+    for (const task of await db.tasks.filter((t) => !!t.repeat && !!t.doneOn && !t.deletedAt).toArray()) {
+      await passOn(task, task.doneOn!)
+      await changeTask(task.id, { repeat: null })
+    }
+  })
+
+export const addPlan = (plan: Pick<Plan, 'title' | 'day' | 'start' | 'end' | 'repeat'>) => db.plans.add({ ...fresh(), ...plan })
+export const changePlan = (id: string, part: Partial<Pick<Plan, 'title' | 'day' | 'start' | 'end' | 'deletedAt' | 'repeat' | 'skipped'>>) => change(db.plans, id, part)
 export const deletePlan = (id: string) => changePlan(id, { deletedAt: stamp() })
 export const restorePlan = (id: string) => changePlan(id, { deletedAt: null })
+/** Leaves a repeating plan out of one day, or puts it back. */
+export const skipPlan = (id: string, day: string, skip: boolean) =>
+  db.transaction('rw', db.plans, async () => {
+    const plan = await db.plans.get(id)
+    if (!plan) return
+    const others = (plan.skipped ?? []).filter((d) => d !== day)
+    await changePlan(id, { skipped: skip ? [...others, day].sort() : others })
+  })
 
 export const addSubject = (subject: Omit<Subject, keyof Saved | 'skipped'>) => db.subjects.add({ ...fresh(), skipped: [], ...subject })
 export const changeSubject = (id: string, part: Editable<Subject>) => change(db.subjects, id, part)
@@ -188,7 +246,25 @@ export async function tasksForToday(today: string) {
 /** Something with a time on one day: a plan, or one meeting of a weekly class. */
 export type Slot = { key: string; day: string; title: string; start: string; end: string; place: string; to: string }
 
-const planSlot = (p: Plan): Slot => ({ key: p.id, day: p.day, title: p.title, start: p.start, end: p.end, place: '', to: `/plans/${p.id}` })
+const planSlot = (p: Plan, day = p.day): Slot => ({
+  key: `${p.id}-${day}`, day, title: p.title, start: p.start, end: p.end, place: '', to: `/plans/${p.id}${p.repeat ? `?day=${day}` : ''}`,
+})
+
+/** Days from first to last, plus the next one after them, so a monthly one is never out of sight. */
+function comingDays(repeat: Repeat, start: string, first: string, last: string, today: string, lookAhead: boolean, skipped?: string[] | null) {
+  const days = daysOn(repeat, start > first ? start : first, last, skipped ?? [])
+  const next = lookAhead && !days.some((day) => day > today) && firstOn(repeat, start > last ? start : addDays(last, 1), skipped ?? [])
+  return next ? [...days, next] : days
+}
+
+/** Repeating plans are worked out from their rule, like classes. */
+async function planSlots(first: string, last: string, today: string, repeatsUntil = last) {
+  const plans = await db.plans.where('day').belowOrEqual(last).toArray()
+  return plans.filter((p) => !p.deletedAt).flatMap((p) =>
+    p.repeat
+      ? comingDays(p.repeat, p.day, first, repeatsUntil, today, last > repeatsUntil, p.skipped).map((day) => planSlot(p, day))
+      : p.day >= first ? [planSlot(p)] : [])
+}
 
 /** Works out class days from the weekly times instead of saving every meeting. */
 export function classSlots(subject: Subject, first: string, last: string): Slot[] {
@@ -213,8 +289,8 @@ export async function allSubjects() {
 }
 
 export async function scheduleForDay(day: string) {
-  const [plans, subjects] = await Promise.all([db.plans.where('day').equals(day).toArray(), allSubjects()])
-  return [...plans.filter((p) => !p.deletedAt).map(planSlot), ...subjects.flatMap((s) => classSlots(s, day, day))].sort(byStart)
+  const [plans, subjects] = await Promise.all([planSlots(day, day, day), allSubjects()])
+  return [...plans, ...subjects.flatMap((s) => classSlots(s, day, day))].sort(byStart)
 }
 
 export type NamedDeadline = Deadline & { subject: string }
@@ -235,12 +311,13 @@ export type DayItems = { schedule: Slot[]; tasks: (Task & { goal: string })[]; d
 /**
  * Everything the calendar shows between two days, grouped by day.
  * Past days list the tasks finished on them, because unfinished ones have moved to today.
- * Classes repeat without end, so they stop at classesUntil.
+ * Classes and repeats can go on without end, so they stop at repeatsUntil.
  */
-export async function itemsByDay(first: string, last: string, today: string, classesUntil = last) {
-  const [plans, planned, finished, deadlines, subjects, goals] = await Promise.all([
-    db.plans.where('day').between(first, last, true, true).toArray(),
+export async function itemsByDay(first: string, last: string, today: string, repeatsUntil = last) {
+  const [plans, planned, repeating, finished, deadlines, subjects, goals] = await Promise.all([
+    planSlots(first, last, today, repeatsUntil),
     db.tasks.where('day').between(first > today ? first : today, last, true, true).toArray(),
+    db.tasks.filter((t) => !!t.repeat && !!t.day && !t.doneOn && !t.deletedAt).toArray(),
     db.tasks.where('doneOn').between(first, last, true, true).toArray(),
     db.deadlines.where('day').between(first, last, true, true).toArray(),
     allSubjects(),
@@ -248,9 +325,18 @@ export async function itemsByDay(first: string, last: string, today: string, cla
   ])
   const days: Record<string, DayItems> = {}
   const on = (day: string) => (days[day] ??= { schedule: [], tasks: [], deadlines: [], goals: [] })
-  const slots = [...plans.filter((p) => !p.deletedAt).map(planSlot), ...subjects.flatMap((s) => classSlots(s, first, classesUntil))]
+  const slots = [...plans, ...subjects.flatMap((s) => classSlots(s, first, repeatsUntil))]
   for (const slot of slots.sort(byStart)) on(slot.day).schedule.push(slot)
-  for (const t of (withGoal(planned, goals) as DayTask[]).sort(byDay)) if (!t.deletedAt && !(t.doneOn && t.day > today)) on(t.day).tasks.push(t)
+  // Later days of a repeating task. A daily one shows only its next day, or it would fill the whole calendar.
+  const later = repeating.flatMap((t) => {
+    const start = addDays(t.day! > today ? t.day! : today, 1)
+    const next = firstOn(t.repeat!, start)
+    const days = t.repeat!.every !== 'day'
+      ? comingDays(t.repeat!, start, first, repeatsUntil, today, last > repeatsUntil && t.day! <= today)
+      : t.day! <= today && next && first <= next && next <= last ? [next] : []
+    return days.map((day) => ({ ...t, day }))
+  })
+  for (const t of (withGoal([...planned, ...later], goals) as DayTask[]).sort(byDay)) if (!t.deletedAt && !(t.doneOn && t.day > today)) on(t.day).tasks.push(t)
   for (const t of withGoal(finished, goals).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) if (!t.deletedAt && t.doneOn! < today) on(t.doneOn!).tasks.push(t)
   for (const d of named(deadlines, subjects)) on(d.day).deadlines.push(d)
   for (const g of goals) if (!g.deletedAt && g.finishBy && first <= g.finishBy && g.finishBy <= last) on(g.finishBy).goals.push(g)

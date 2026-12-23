@@ -107,6 +107,11 @@ create table if not exists public.preferences (
 
 alter table public.preferences add column if not exists name text not null default '';
 
+-- Added after the first version: tasks and plans that repeat.
+alter table public.tasks add column if not exists repeat_rule jsonb;
+alter table public.plans add column if not exists repeat_rule jsonb;
+alter table public.plans add column if not exists skipped jsonb;
+
 -- When two devices change the same thing, the newest change wins, even if the older one arrives last.
 -- synced_at is the server's own time. Devices use it to ask for what changed since they last looked.
 create or replace function public.keep_newest() returns trigger

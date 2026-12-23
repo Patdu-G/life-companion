@@ -1,14 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Table } from 'dexie'
-import { after, db, joinTexts, type Entry, type Saved } from './db'
+import { after, db, fillRepeats, joinTexts, type Entry, type Saved } from './db'
 
 // Keeps this device and the account the same. Every row remembers in `sent` which version the
 // account has, so anything where `sent` and `updatedAt` differ still has to go up.
 
 /** The account's column for each field, by table. */
 const COLUMNS = {
-  tasks: { title: 'title', day: 'day', doneOn: 'done_on', goalId: 'goal_id', order: 'sort_order' },
-  plans: { title: 'title', day: 'day', start: 'start_time', end: 'end_time' },
+  tasks: { title: 'title', day: 'day', doneOn: 'done_on', goalId: 'goal_id', order: 'sort_order', repeat: 'repeat_rule' },
+  plans: { title: 'title', day: 'day', start: 'start_time', end: 'end_time', repeat: 'repeat_rule', skipped: 'skipped' },
   subjects: { title: 'title', classTimes: 'class_times', firstDay: 'first_day', lastDay: 'last_day', skipped: 'skipped' },
   deadlines: { title: 'title', subjectId: 'subject_id', day: 'day', doneOn: 'done_on' },
   notes: { subjectId: 'subject_id', title: 'title', text: 'text' },
@@ -169,6 +169,7 @@ async function each(work: (name: TableName) => Promise<void>) {
 export async function syncEntries(server: Server) {
   await each((name) => pull(server, name))
   await joinSameDays()
+  await fillRepeats()
   await each((name) => push(server, name))
 }
 
