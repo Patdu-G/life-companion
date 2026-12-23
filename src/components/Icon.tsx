@@ -18,6 +18,7 @@ const SHAPES = {
   person: <><circle cx="12" cy="8" r="4" /><path d="M4 20c1-4 4-6 8-6s7 2 8 6" /></>,
   theme: <path d="M12 3c4 5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2-6 6-11Z" />,
   tabs: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 15h18M9 15v6M15 15v6" /></>,
+  bell: <path d="M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4" />,
   backup: <path d="M12 3v11M7.5 10l4.5 4.5 4.5-4.5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />,
   note: <path d="M19 8l-5-5H6v18h13V8ZM14 3v5h5M9 13h7M9 17h5" />,
   menu: <path strokeWidth="3.5" d="M12 5h.01M12 12h.01M12 19h.01" />,

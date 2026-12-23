@@ -1,10 +1,15 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+let folder = 'dist'
+
 export default defineConfig({
   plugins: [
+    { name: 'build-folder', configResolved: (config) => { folder = config.build.outDir } },
     react(),
     tailwindcss(),
     // Makes the app installable and keeps a copy of it on the device, so it opens without internet.
@@ -13,7 +18,17 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: false,
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,woff2}'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,woff2}'], importScripts: ['/notifications.js'],
+        // While an upload is still spreading, Cloudflare answers a missing file with the front page. Saved as the
+        // app's code, that left a blank screen. Now a device checks each file, and keeps the old version until all are right.
+        manifestTransforms: [(entries) => ({
+          manifest: entries.map((entry) => {
+            const hash = createHash('sha256').update(readFileSync(`${folder}/${entry.url}`)).digest('base64')
+            // The revision also stops a wrong copy saved earlier from being used again.
+            return { ...entry, revision: hash.slice(0, 16), integrity: `sha256-${hash}` }
+          }),
+        })],
+      },
       manifest: {
         id: '/',
         name: 'Life companion',

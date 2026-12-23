@@ -10,7 +10,7 @@ export { setupSql }
 export async function startAccount() {
   const pg = new PGlite()
   await pg.exec(`
-    create role anon; create role authenticated;
+    create role anon; create role authenticated; create role service_role;
     create schema auth; grant usage on schema auth to anon, authenticated;
     create table auth.users (id uuid primary key);
     insert into auth.users values ('${GAB}'), ('${MOM}'), ('${SAM}');
@@ -25,5 +25,11 @@ export async function startAccount() {
       await tx.exec(`set local request.jwt.claim.sub = '${user ?? ''}'; set local role ${user ? 'authenticated' : 'anon'}`)
       return tx.query<Record<string, unknown>>(query, values)
     })
-  return { pg, as }
+  /** Runs a query the way the reminder function does, with the server's own key. */
+  const asServer = (query: string, values: unknown[] = []) =>
+    pg.transaction(async (tx) => {
+      await tx.exec('set local role service_role')
+      return tx.query<Record<string, unknown>>(query, values)
+    })
+  return { pg, as, asServer }
 }

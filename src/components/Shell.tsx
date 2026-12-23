@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Link, Outlet, useLocation } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { MODULES } from '../lib/modules'
 import { isForm } from '../lib/paths'
 import { usePreferences } from '../lib/preferences'
@@ -34,6 +34,16 @@ export function Shell() {
   const { tabs } = usePreferences().preferences
   const main = useRef<HTMLElement>(null)
   const lastPath = useRef(pathname)
+  const navigate = useNavigate()
+
+  // Someone tapped a reminder while the app was already open (see public/notifications.js).
+  useEffect(() => {
+    const onMessage = ({ data }: MessageEvent) => {
+      if (typeof data?.open === 'string' && !isForm(window.location.pathname)) navigate(data.open)
+    }
+    navigator.serviceWorker?.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
+  }, [navigate])
 
   // Moving to a new screen starts at the top and tells screen readers where they are.
   useEffect(() => {

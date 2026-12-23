@@ -26,6 +26,7 @@ import { MoneyLimits } from './pages/MoneyLimits'
 import { More } from './pages/More'
 import { NoteForm } from './pages/NoteForm'
 import { PlanForm } from './pages/PlanForm'
+import { Reminders } from './pages/Reminders'
 import { SavingsForm } from './pages/SavingsForm'
 import { SavingsPage } from './pages/SavingsPage'
 import { School } from './pages/School'
@@ -97,6 +98,7 @@ function Screens() {
         <Route path="settings/backup" element={<BackupPage />} />
         <Route path="settings/install" element={<Install />} />
         <Route path="settings/name" element={<YourName />} />
+        <Route path="settings/reminders" element={<Reminders />} />
         <Route path="settings/tabs" element={<YourTabs />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

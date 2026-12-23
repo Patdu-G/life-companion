@@ -2,6 +2,7 @@ import Dexie from 'dexie'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase, useAccount } from './account'
 import { databaseName } from './device'
+import { keepReminders } from './notifications'
 import { readChoices, usePreferences, type Preferences } from './preferences'
 import { check, hasUnsent, supabaseFamily, supabaseServer, syncEntries, syncFamily, SyncError } from './sync'
 
@@ -108,6 +109,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       waiting = window.setTimeout(async () => { if (await hasUnsent()) void sync(userId) }, AFTER_AN_EDIT)
     }
     void sync(userId)
+    void keepReminders(userId).catch(() => {})
     const timer = setInterval(look, EVERY)
     const patience = setTimeout(() => setChecking(false), PATIENCE)
     document.addEventListener('visibilitychange', look)

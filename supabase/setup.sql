@@ -390,3 +390,122 @@ end $$;
 
 revoke all on function public.my_family(), public.looks_after_family(), public.start_family(text), public.family_code(boolean), public.join_family(text, text), public.leave_family(uuid) from public, anon;
 grant execute on function public.my_family(), public.looks_after_family(), public.start_family(text), public.family_code(boolean), public.join_family(text, text), public.leave_family(uuid) to authenticated;
+
+-- Reminders. Each person chooses when they get them. Times are 'HH:MM' where they are, and null means off.
+create table if not exists public.reminders (
+  user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  timezone text not null,
+  morning text check (morning ~ '^\d\d:\d\d$'),
+  evening text check (evening ~ '^\d\d:\d\d$'),
+  journal text check (journal ~ '^\d\d:\d\d$'),
+  before_start integer check (before_start between 1 and 180)
+);
+
+-- The devices that asked for notifications. Only addresses of real notification services are accepted,
+-- because the server sends to whatever is in here.
+create table if not exists public.pushes (
+  endpoint text primary key check (endpoint ~ '^https://([a-z0-9-]+\.)*(google\.com|googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)/'),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  test boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+do $$
+declare name text;
+begin
+  foreach name in array array['reminders', 'pushes'] loop
+    execute format('alter table public.%I enable row level security', name);
+    execute format('drop policy if exists "Only your own" on public.%I', name);
+    execute format('create policy "Only your own" on public.%I for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))', name);
+    execute format('revoke all on public.%I from anon, authenticated', name);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', name);
+  end loop;
+end $$;
+
+-- What was already sent, and the keys that sign notifications. Nobody can read these directly.
+create table if not exists public.reminded (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  key text not null,
+  at timestamptz not null default now(),
+  primary key (user_id, key)
+);
+create table if not exists public.push_keys (
+  only_one boolean primary key default true check (only_one),
+  public_key text not null,
+  private_key jsonb not null
+);
+alter table public.reminded enable row level security;
+alter table public.push_keys enable row level security;
+revoke all on public.reminded, public.push_keys from anon, authenticated;
+
+-- The public half of the keys, which a device needs to turn notifications on.
+create or replace function public.reminder_key() returns text
+language sql stable security definer set search_path = '' as $$ select public_key from public.push_keys $$;
+
+-- Everything the reminder function needs, for people with at least one device. Journal words and amounts stay here.
+create or replace function public.reminder_work() returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  tests jsonb;
+  first date := current_date - 9;
+  last date := current_date + 5;
+begin
+  delete from public.reminded where at < now() - interval '4 days';
+  with asked as (update public.pushes set test = false where test returning endpoint, p256dh, auth)
+    select coalesce(jsonb_agg(to_jsonb(asked)), '[]') into tests from asked;
+  return jsonb_build_object(
+    'keys', (select jsonb_build_object('public', public_key, 'private', private_key) from public.push_keys),
+    'tests', tests,
+    'people', (select coalesce(jsonb_agg(jsonb_build_object(
+      'id', r.user_id, 'timezone', r.timezone, 'morning', r.morning, 'evening', r.evening, 'journal', r.journal, 'before', r.before_start,
+      'devices', (select jsonb_agg(to_jsonb(d)) from (select endpoint, p256dh, auth from public.pushes where user_id = r.user_id order by created_at desc limit 10) d),
+      'todo', (select coalesce(jsonb_agg(to_jsonb(t) order by t.day, t.title), '[]') from (
+        select title, day from public.tasks where user_id = r.user_id and deleted_at is null and done_on is null and day between first and last
+        union all
+        select c.title, c.day from public.chores c join public.members m on m.family_id = c.family_id and m.user_id = r.user_id
+          where c.for_id = r.user_id and c.deleted_at is null and c.done_on is null and c.day between first and last) t),
+      'due', (select coalesce(jsonb_agg(to_jsonb(t) order by t.day, t.title), '[]') from (
+        select d.title, d.day from public.deadlines d where d.user_id = r.user_id and d.deleted_at is null and d.done_on is null and d.day between first and last
+          and (d.subject_id is null or exists (select 1 from public.subjects s where s.id = d.subject_id and s.user_id = r.user_id and s.deleted_at is null))
+        union all
+        select title, day from public.bills where user_id = r.user_id and deleted_at is null and done_on is null and day between first and last
+        union all
+        select b.title, b.day from public.housebills b join public.members m on m.family_id = b.family_id and m.user_id = r.user_id
+          where b.deleted_at is null and b.done_on is null and b.day between first and last) t),
+      'plans', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'title', title, 'day', day, 'start', start_time, 'repeat', repeat_rule, 'skipped', skipped)), '[]')
+        from public.plans where user_id = r.user_id and deleted_at is null and day <= last and (day >= first or jsonb_typeof(repeat_rule) = 'object')),
+      'subjects', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'title', title, 'firstDay', first_day, 'lastDay', last_day, 'skipped', skipped, 'classTimes', class_times)), '[]')
+        from public.subjects where user_id = r.user_id and deleted_at is null and first_day <= last and (last_day is null or last_day >= first)),
+      'written', (select coalesce(jsonb_agg(day), '[]') from public.entries where user_id = r.user_id and deleted_at is null and day >= first and btrim(text) <> '')
+    )), '[]') from public.reminders r where exists (select 1 from public.pushes p where p.user_id = r.user_id)));
+end $$;
+
+-- Keeps the first keys ever made. New ones would silently turn off every device.
+create or replace function public.reminder_start(new_keys jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.push_keys (public_key, private_key) values (new_keys->>'public', new_keys->'private') on conflict do nothing;
+  return (select jsonb_build_object('public', public_key, 'private', private_key) from public.push_keys);
+end $$;
+
+-- True for the one run that gets to send a reminder. Undo lets the next run try again.
+create or replace function public.reminder_claim(person uuid, reminder text, undo boolean default false) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  if undo then
+    delete from public.reminded where user_id = person and key = reminder;
+    return true;
+  end if;
+  insert into public.reminded (user_id, key) values (person, reminder) on conflict do nothing;
+  return found;
+end $$;
+
+create or replace function public.reminder_gone(address text) returns void
+language sql security definer set search_path = '' as $$ delete from public.pushes where endpoint = address $$;
+
+-- Only the server's own key may use these. People only get the public half of the keys.
+revoke all on function public.reminder_key(), public.reminder_work(), public.reminder_start(jsonb), public.reminder_claim(uuid, text, boolean), public.reminder_gone(text) from public, anon, authenticated;
+grant execute on function public.reminder_key() to authenticated;
+grant execute on function public.reminder_work(), public.reminder_start(jsonb), public.reminder_claim(uuid, text, boolean), public.reminder_gone(text) to service_role;

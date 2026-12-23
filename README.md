@@ -26,6 +26,7 @@ I made it for my family. It had to be simple enough for people who aren't into t
 - **Money:** type in what you spend and what comes in, and see what's left. Set monthly limits, save up for things and keep track of bills. Private to you, even from family.
 - **Household bills:** shared in Home, with who paid. Paying one comes off only that person's money.
 - **Repeats:** tasks and plans can come back every day, week or month. Missed ones don't pile up.
+- **Reminders:** a morning summary, an evening one only if something is still open, and a notice before classes and plans. They arrive even when the app is closed, and never show amounts or journal entries.
 - **Backup:** one file with everything, which opens as a page to read and can bring entries back.
 - **Fits the person:** two themes in light and dark, a choice of tabs, and one first question ("Are you studying?") that sets up the app.
 
@@ -35,6 +36,7 @@ I made it for my family. It had to be simple enough for people who aren't into t
 - **Sync that doesn't lose writing.** The newest change to an entry wins, but if the same journal day or note was written on two devices, both texts are kept.
 - **Private by default.** Row-level security in Postgres lets each account reach only its own rows, and only family members reach what's in Home. Join codes expire after a week, and wrong guesses are limited. Each rule has a test that tries to get around it, and accounts sharing a device get separate local databases.
 - **Quiet updates.** A new version is swapped in while the app is in the background, and never while a form is open.
+- **Reminders without extra services.** A timer in Postgres wakes a small Supabase function every five minutes. It works out what's due in each person's time zone and sends it with Web Push, encrypted for that one device. The signing keys are made in the database and never leave the server.
 - **Made to be easy.** Large touch targets, labels on every tab, support for 200% text size, and automated accessibility checks while building.
 
 ## Built with
@@ -50,7 +52,7 @@ npm install
 npm run dev
 ```
 
-It opens at http://localhost:5180 and works without an account, saving on that device only. To turn on sign-in and sync, follow [docs/sign-in-setup.md](docs/sign-in-setup.md).
+It opens at http://localhost:5180 and works without an account, saving on that device only. To turn on sign-in and sync, follow [docs/sign-in-setup.md](docs/sign-in-setup.md), then [docs/reminders-setup.md](docs/reminders-setup.md) for reminders.
 
 ```sh
 npm test
@@ -67,5 +69,8 @@ npm test
 | `src/lib/backup.ts` | Making and restoring the backup file |
 | `src/lib/home.ts`, `src/lib/chores.ts` | The family's shared lists and chores |
 | `src/lib/money.ts` | Amounts, what's left, limits, savings and bills |
+| `src/lib/reminders.ts` | What each reminder says, and when |
+| `src/lib/notifications.ts` | Turning reminders on for a device |
+| `supabase/functions/remind` | Sending the reminders |
 | `supabase/setup.sql` | Tables and privacy rules |
 | `DESIGN.md` | Colors, type and layout rules |
