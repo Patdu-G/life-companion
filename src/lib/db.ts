@@ -71,6 +71,18 @@ export type Item = Saved & {
   tickedBy: string | null
 }
 
+/** Something to do at home that the family shares. It repeats the same way a task does. */
+export type Chore = Saved & {
+  title: string
+  day: string
+  repeat: Repeat | null
+  /** Whose chore it is, or null when anyone can do it. */
+  forId: string | null
+  addedBy: string | null
+  doneOn: string | null
+  doneBy: string | null
+}
+
 export const db = new Dexie(databaseName) as Dexie & {
   tasks: EntityTable<Task, 'id'>
   plans: EntityTable<Plan, 'id'>
@@ -80,6 +92,7 @@ export const db = new Dexie(databaseName) as Dexie & {
   entries: EntityTable<Entry, 'id'>
   goals: EntityTable<Goal, 'id'>
   items: EntityTable<Item, 'id'>
+  chores: EntityTable<Chore, 'id'>
   /** How far sync has read each table. */
   state: EntityTable<{ key: string; value: string }, 'key'>
 }
@@ -90,6 +103,7 @@ db.version(4).stores({ entries: 'id, day' })
 db.version(5).stores({ tasks: 'id, day, doneOn, goalId', goals: 'id, finishBy' })
 db.version(6).stores({ state: 'key' })
 db.version(7).stores({ items: 'id, list' })
+db.version(8).stores({ chores: 'id' })
 
 /** crypto.randomUUID is missing on plain http pages, such as when testing over Wi-Fi. */
 export function newId() {
@@ -125,40 +139,48 @@ export const changeTask = (id: string, part: Partial<Pick<Task, 'title' | 'day' 
 export const deleteTask = (id: string) => changeTask(id, { deletedAt: stamp() })
 export const restoreTask = (id: string) => changeTask(id, { deletedAt: null })
 
-/** Makes the next one of a repeating task that was just finished. Runs inside a transaction. */
-async function passOn(task: Task, doneOn: string) {
+// Tasks and chores repeat the same way.
+type Repeating = Saved & { day: string | null; doneOn: string | null; repeat?: Repeat | null }
+type Series = Table<Repeating, string>
+
+/** Makes the next one of a repeating task or chore that was just finished. Runs inside a transaction. */
+async function passOn(table: Series, task: Repeating, doneOn: string) {
   const { repeat } = task
   if (!repeat) return
   const id = nextId(task.id)
   const day = firstOn(repeat, addDays(task.day && task.day > doneOn ? task.day : doneOn, 1))
-  const there = await db.tasks.get(id)
+  const there = await table.get(id)
   if (day && (!there || there.deletedAt)) {
     const now = fresh()
-    await db.tasks.put({ ...now, ...there, id, title: task.title, day, doneOn: null, goalId: null, repeat, deletedAt: null, updatedAt: there ? after(there.updatedAt) : now.updatedAt })
+    await table.put({ ...task, ...now, id, day, doneOn: null, sent: there?.sent, ...(there && { createdAt: there.createdAt, updatedAt: after(there.updatedAt) }) })
   }
 }
 
-/** Ticks or unticks a task. A repeating one makes its next one when ticked, and takes it back when unticked. */
-export const tickTask = (id: string, doneOn: string | null) =>
-  db.transaction('rw', db.tasks, async () => {
-    const task = await db.tasks.get(id)
+/** Ticks or unticks a task or chore. A repeating one makes its next one when ticked, and takes it back when unticked. */
+export function tickSeries<T extends Repeating>(of: EntityTable<T, 'id'>, id: string, doneOn: string | null, part: Partial<T> = {}) {
+  const table = of as unknown as Series
+  const edit = (which: string, now: Partial<Repeating>) => change(table as unknown as EntityTable<Repeating, 'id'>, which, now)
+  return db.transaction('rw', table, async () => {
+    const task = await table.get(id)
     if (!task) return
     if (doneOn) {
-      await passOn(task, doneOn)
-      await changeTask(id, { doneOn, repeat: null })
+      await passOn(table, task, doneOn)
+      await edit(id, { ...part, doneOn, repeat: null })
       return
     }
-    const next = await db.tasks.get(nextId(id))
+    const next = await table.get(nextId(id))
     const takeBack = next?.repeat && !next.doneOn && !next.deletedAt
-    if (takeBack) await deleteTask(next.id)
-    await changeTask(id, { doneOn: null, ...(takeBack && { repeat: next.repeat }) })
+    if (takeBack) await edit(next.id, { deletedAt: stamp() })
+    await edit(id, { ...part, doneOn: null, ...(takeBack && { repeat: next.repeat }) })
   })
+}
+export const tickTask = (id: string, doneOn: string | null) => tickSeries(db.tasks, id, doneOn)
 
 /** A device that hasn't updated yet ticks a repeating task without making the next one, so make it here. */
 export const fillRepeats = () =>
   db.transaction('rw', db.tasks, async () => {
     for (const task of await db.tasks.filter((t) => !!t.repeat && !!t.doneOn && !t.deletedAt).toArray()) {
-      await passOn(task, task.doneOn!)
+      await passOn(db.tasks as unknown as Series, task, task.doneOn!)
       await changeTask(task.id, { repeat: null })
     }
   })

@@ -15,11 +15,13 @@ const COLUMNS = {
   entries: { day: 'day', mood: 'mood', text: 'text' },
   goals: { title: 'title', finishBy: 'finish_by', doneOn: 'done_on' },
   items: { list: 'list', title: 'title', amount: 'amount', onList: 'on_list', addedBy: 'added_by', tickedBy: 'ticked_by' },
+  chores: { title: 'title', day: 'day', repeat: 'repeat_rule', forId: 'for_id', addedBy: 'added_by', doneOn: 'done_on', doneBy: 'done_by' },
 } as const
 type SyncTable = keyof typeof COLUMNS
-/** What belongs to one person. Items belong to the family, so they sync on their own. */
-export type TableName = Exclude<SyncTable, 'items'>
-export const TABLES = (Object.keys(COLUMNS) as SyncTable[]).filter((name) => name !== 'items') as TableName[]
+/** What belongs to the family. These sync on their own, after everything that belongs to one person. */
+const SHARED = ['items', 'chores'] as const
+export type TableName = Exclude<SyncTable, (typeof SHARED)[number]>
+export const TABLES = (Object.keys(COLUMNS) as SyncTable[]).filter((name) => !(SHARED as readonly string[]).includes(name)) as TableName[]
 
 type Row = Saved & { text?: string }
 export type AccountRow = Record<string, unknown> & { id: string; synced_at: string }
@@ -60,12 +62,12 @@ export type FamilyServer = {
   /** Everyone in this person's family, the one who joined first on top. Empty when they aren't in one. */
   members(): Promise<MemberRow[]>
   rename(name: string): Promise<unknown>
-  items(familyId: string): Server
+  shared(familyId: string): Server
 }
 export const supabaseFamily = (client: SupabaseClient, userId: string): FamilyServer => ({
   members: async () => check(await client.from('members').select('user_id, family_id, name').order('joined_at').order('user_id')),
   rename: async (name) => check(await client.from('members').update({ name }).eq('user_id', userId).select('user_id')),
-  items: (familyId) => serverOf(client, 'family_id', familyId),
+  shared: (familyId) => serverOf(client, 'family_id', familyId),
 })
 
 const time = (value: unknown) => new Date(value as string).toISOString()
@@ -177,21 +179,21 @@ async function push(server: Server, name: SyncTable) {
 }
 
 /** Runs for every table even when one fails, then reports the first problem. */
-async function each(work: (name: TableName) => Promise<void>) {
-  const results = await Promise.allSettled(TABLES.map(work))
+async function each<T extends SyncTable>(tables: readonly T[], work: (name: T) => Promise<void>) {
+  const results = await Promise.allSettled(tables.map(work))
   const failed = results.find((r) => r.status === 'rejected')
   if (failed) throw failed.reason
 }
 
 export async function syncEntries(server: Server) {
-  await each((name) => pull(server, name))
+  await each(TABLES, (name) => pull(server, name))
   await joinSameDays()
   await fillRepeats()
-  await each((name) => push(server, name))
+  await each(TABLES, (name) => push(server, name))
 }
 
 // The database codes for a table that isn't there, when the app was updated before the database.
-const NOT_SET_UP = ['PGRST205', '42P01']
+const notSetUp = (error: unknown) => error instanceof SyncError && ['PGRST205', '42P01'].includes(error.code)
 
 export type Family = { id: string; members: { id: string; name: string }[] }
 const FAMILY = 'family'
@@ -206,7 +208,7 @@ export async function syncFamily(server: FamilyServer, me: { id: string; name: s
   try {
     rows = await server.members()
   } catch (error) {
-    if (error instanceof SyncError && NOT_SET_UP.includes(error.code)) return
+    if (notSetUp(error)) return
     throw error
   }
   const mine = rows.find((row) => row.user_id === me.id)
@@ -215,23 +217,31 @@ export async function syncFamily(server: FamilyServer, me: { id: string; name: s
     mine.name = me.name
   }
   const family: Family | null = mine ? { id: mine.family_id, members: rows.map((row) => ({ id: row.user_id, name: row.name })) } : null
-  await db.transaction('rw', db.items, db.state, async () => {
+  await db.transaction('rw', [...SHARED.map(tableOf), db.state], async () => {
     const before = await readFamily()
     if (before?.id !== family?.id) {
-      // Another family's list, or one they've left, has no place on this device.
-      await db.items.clear()
-      await db.state.delete('pulled:items')
+      // What another family shares, or one they've left, has no place on this device.
+      for (const name of SHARED) {
+        await tableOf(name).clear()
+        await db.state.delete(`pulled:${name}`)
+      }
     }
     const value = JSON.stringify(family)
     if ((await db.state.get(FAMILY))?.value !== value) await db.state.put({ key: FAMILY, value })
   })
   if (!family) return
-  const items = server.items(family.id)
-  await pull(items, 'items')
-  await push(items, 'items')
+  const shared = server.shared(family.id)
+  await each(SHARED, async (name) => {
+    try {
+      await pull(shared, name)
+      await push(shared, name)
+    } catch (error) {
+      if (!notSetUp(error)) throw error
+    }
+  })
 }
 
 export async function hasUnsent() {
-  for (const name of [...TABLES, 'items'] as const) if (await tableOf(name).filter(isUnsent).first()) return true
+  for (const name of [...TABLES, ...SHARED]) if (await tableOf(name).filter(isUnsent).first()) return true
   return false
 }

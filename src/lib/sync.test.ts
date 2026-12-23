@@ -15,7 +15,7 @@ const familyFor = (user: string): FamilyServer => ({
     return (await account.as(user, 'select user_id, family_id, name from members order by joined_at')).rows as never
   },
   rename: (name) => account.as(user, 'update members set name = $1 where user_id = $2', [name, user]),
-  items: (familyId) => serverFor(user, 'family_id', familyId),
+  shared: (familyId) => serverFor(user, 'family_id', familyId),
 })
 
 function serverFor(user: string, column = 'user_id', owner = user): Server {
@@ -43,9 +43,10 @@ async function device(name: string, user = GAB) {
   const data = await import('./db')
   const { syncEntries, syncFamily, readFamily, hasUnsent } = await import('./sync')
   const home = await import('./home')
+  const chores = await import('./chores')
   const backup = await import('./backup')
   const server = serverFor(user)
-  return { ...data, backup, home, readFamily, syncHome: (name: string) => syncFamily(familyFor(user), { id: user, name }), server, hasUnsent, sync: (use = server) => syncEntries(use) }
+  return { ...data, backup, home, chores, readFamily, syncHome: (name: string) => syncFamily(familyFor(user), { id: user, name }), server, hasUnsent, sync: (use = server) => syncEntries(use) }
 }
 
 const DAY = '2026-12-23'
@@ -55,7 +56,7 @@ let laptop: typeof phone
 beforeAll(async () => { account = await startAccount() }, 60_000)
 beforeEach(async () => {
   online = true
-  await account.pg.exec('truncate tasks, plans, subjects, deadlines, notes, entries, goals, families, members, items, join_tries cascade')
+  await account.pg.exec('truncate tasks, plans, subjects, deadlines, notes, entries, goals, families, members, items, chores, join_tries cascade')
   phone = await device(`phone-${++run}`)
   laptop = await device(`laptop-${run}`)
 })
@@ -359,4 +360,58 @@ test('someone removed loses the list on their phone but keeps their own entries'
   await mom.syncHome('Mama')
   expect((await mom.readFamily())?.members.map((m) => m.name)).toEqual(['Sam', 'Mama'])
   expect(await shown(mom)).toEqual([])
+})
+
+const daily = { every: 'day' as const, until: null }
+const todo = async (on: typeof phone, day = DAY) => (await on.chores.allChores(day)).map((c) => [c.title, c.day, c.forId, c.doneBy])
+
+test('a chore is shared, and shows in Today only for the person it is for', async () => {
+  const mom = await household()
+  await phone.chores.addChore({ title: 'Trash', day: DAY, repeat: null, forId: MOM, addedBy: GAB })
+  await later()
+  await phone.chores.addChore({ title: 'Dishes', day: DAY, repeat: null, forId: null, addedBy: GAB })
+  await phone.chores.addChore({ title: 'Laundry', day: '2026-12-24', repeat: null, forId: MOM, addedBy: GAB })
+  await phone.syncHome('Gab'); await mom.syncHome('Mom')
+  expect((await todo(mom)).map(([title]) => title)).toEqual(['Trash', 'Dishes', 'Laundry'])
+  expect((await mom.chores.myChores(DAY, MOM)).map((c) => c.title)).toEqual(['Trash'])
+  expect(await phone.chores.myChores(DAY, GAB)).toEqual([])
+  const [trash] = await mom.chores.allChores(DAY)
+  await mom.chores.tickChore(trash.id, DAY, MOM)
+  await mom.syncHome('Mom'); await phone.syncHome('Gab')
+  expect((await todo(phone)).at(-1)).toEqual(['Trash', DAY, MOM, MOM])
+  expect((await phone.chores.allChores('2026-12-24')).map((c) => c.title)).toEqual(['Dishes', 'Laundry'])
+  expect(await phone.hasUnsent()).toBe(false)
+})
+
+test('two people ticking the same repeating chore offline get one next chore, still for the same person', async () => {
+  const mom = await household()
+  await phone.chores.addChore({ title: 'Trash', day: '2026-12-21', repeat: daily, forId: MOM, addedBy: GAB })
+  await phone.syncHome('Gab'); await mom.syncHome('Mom')
+  const [trash] = await phone.chores.allChores(DAY)
+  await phone.chores.tickChore(trash.id, DAY, GAB)
+  await later()
+  await mom.chores.tickChore(trash.id, DAY, MOM)
+  await phone.syncHome('Gab'); await mom.syncHome('Mom'); await phone.syncHome('Gab')
+  for (const on of [phone, mom]) expect(await todo(on)).toEqual([['Trash', '2026-12-24', MOM, null], ['Trash', '2026-12-21', MOM, MOM]])
+  // Unticking takes the next one back.
+  await mom.chores.tickChore(trash.id, null, MOM)
+  await mom.syncHome('Mom'); await phone.syncHome('Gab')
+  for (const on of [phone, mom]) expect(await todo(on)).toEqual([['Trash', '2026-12-21', MOM, null]])
+  expect((await phone.db.chores.get(trash.id))?.repeat).toEqual(daily)
+})
+
+test('leaving the family clears chores, and groceries still sync before the chores table exists', async () => {
+  const mom = await household()
+  await phone.chores.addChore({ title: 'Trash', day: DAY, repeat: null, forId: null, addedBy: GAB })
+  await phone.syncHome('Gab'); await mom.syncHome('Mom')
+  await account.as(MOM, 'select leave_family()')
+  await mom.syncHome('Mom')
+  expect(await mom.db.chores.count()).toBe(0)
+  const { SyncError, syncFamily } = await import('./sync')
+  const real = familyFor(GAB)
+  const missing = () => Promise.reject(new SyncError('no table', false, 'PGRST205'))
+  await syncFamily({ ...real, shared: (id) => {
+    const server = real.shared(id)
+    return { pull: (table, ...rest) => (table === 'chores' ? missing() : server.pull(table, ...rest)), push: (table, rows) => (table === 'chores' ? missing() : server.push(table, rows)) }
+  } }, { id: GAB, name: 'Gab' })
 })

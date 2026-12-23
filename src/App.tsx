@@ -10,6 +10,7 @@ import { FirstSteps } from './pages/FirstSteps'
 import { GoalForm } from './pages/GoalForm'
 import { GoalPage } from './pages/GoalPage'
 import { Goals } from './pages/Goals'
+import { ChoreForm } from './pages/ChoreForm'
 import { FamilyPage } from './pages/Family'
 import { Home } from './pages/Home'
 import { HomeItem } from './pages/HomeItem'
@@ -65,6 +66,8 @@ function Screens() {
         <Route path="goals/:id/edit" element={<GoalForm />} />
         <Route path="home" element={<Home />} />
         <Route path="home/family" element={<FamilyPage />} />
+        <Route path="home/chores/new" element={<ChoreForm />} />
+        <Route path="home/chores/:id" element={<ChoreForm />} />
         <Route path="home/items/:id" element={<HomeItem />} />
         <Route path="more" element={<More />} />
         <Route path="settings" element={<Settings />} />

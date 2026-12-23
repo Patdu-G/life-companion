@@ -1,9 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
 import { CheckRow } from '../components/CheckRow'
+import { ChoreRow } from '../components/ChoreRow'
 import { useToast } from '../components/Toast'
 import { Button, ButtonLink, Card, ErrorText, Field, LinkRow, PageHeader } from '../components/ui'
 import { useAccount } from '../lib/account'
+import { allChores } from '../lib/chores'
+import { dayOf, useNow } from '../lib/dates'
 import { joinFamily, nameOf, startFamily, useFamily, useMe } from '../lib/family'
 import { addItem, boughtBefore, changeItem, clearTicked, GROCERIES, listItems, putBack } from '../lib/home'
 import { useName, useSync } from '../lib/SyncProvider'
@@ -22,6 +25,7 @@ export function Home() {
         <p role="status" className="text-muted">{status === 'offline' ? 'Connect to the internet once to set up your shared lists.' : 'Looking for your family…'}</p>
       ) : family === null ? <NoFamily /> : (
         <>
+          <Chores family={family} />
           <Groceries family={family} />
           <Card>
             <LinkRow to="/home/family" icon="people" title="Family" note={family.members.length > 1 ? `Shared by ${new Intl.ListFormat('en-US').format(family.members.map((m) => m.name))}` : 'Only you so far'} />
@@ -89,6 +93,35 @@ function NoFamily() {
         {errors.start && <ErrorText>{errors.start}</ErrorText>}
       </Card>
     </>
+  )
+}
+
+function Chores({ family }: { family: Family }) {
+  const today = dayOf(useNow())
+  const chores = useLiveQuery(() => allChores(today), [today])
+  const [showLater, setShowLater] = useState(false)
+  if (!chores) return null
+  const now = chores.filter((c) => c.day <= today || c.doneOn)
+  const later = chores.filter((c) => !now.includes(c))
+  const left = now.filter((c) => !c.doneOn).length
+
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-heading">Chores</h2>
+        {now.length > 0 && <p className="text-caption text-muted">{left ? `${left} to do` : 'All done'}</p>}
+      </div>
+      {now.length > 0
+        ? <ul className="mt-1">{now.map((c) => <ChoreRow key={c.id} chore={c} family={family} today={today} from="/home" />)}</ul>
+        : <p className="mt-1 text-muted">{later.length ? 'Nothing to do today.' : 'Nothing to do yet. Add the first chore, like taking out the trash.'}</p>}
+      {later.length > 0 && (
+        <>
+          <Button look="quiet" aria-expanded={showLater} onClick={() => setShowLater(!showLater)}>{showLater ? 'Hide coming up' : `Show ${later.length} coming up`}</Button>
+          {showLater && <ul>{later.map((c) => <ChoreRow key={c.id} chore={c} family={family} today={today} from="/home" />)}</ul>}
+        </>
+      )}
+      <ButtonLink to="/home/chores/new" look="secondary" className="mt-3">Add a chore</ButtonLink>
+    </Card>
   )
 }
 

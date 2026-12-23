@@ -22,7 +22,7 @@ I made it for my family. It had to be simple enough for people who aren't into t
 - **School:** subjects with weekly class times, notes and deadlines.
 - **Journal:** one entry a day with a mood, and a calendar to look back on.
 - **Goals:** steps that can be sent to a day as tasks.
-- **Home:** a grocery list the family shares. People join with a code, and only Home is shared.
+- **Home:** chores and a grocery list the family shares. A chore with your name also shows in your Today. People join with a code, and only Home is shared.
 - **Repeats:** tasks and plans can come back every day, week or month. Missed ones don't pile up.
 - **Backup:** one file with everything, which opens as a page to read and can bring entries back.
 - **Fits the person:** two themes in light and dark, a choice of tabs, and one first question ("Are you studying?") that sets up the app.
@@ -31,7 +31,7 @@ I made it for my family. It had to be simple enough for people who aren't into t
 
 - **Offline first.** Every entry is saved on the device before anything is sent, so the app never waits for the internet. A service worker keeps the app itself on the device too.
 - **Sync that doesn't lose writing.** The newest change to an entry wins, but if the same journal day or note was written on two devices, both texts are kept.
-- **Private by default.** Row-level security in Postgres lets each account reach only its own rows, and only family members reach a shared list. Join codes expire after a week, and wrong guesses are limited. Each rule has a test that tries to get around it, and accounts sharing a device get separate local databases.
+- **Private by default.** Row-level security in Postgres lets each account reach only its own rows, and only family members reach what's in Home. Join codes expire after a week, and wrong guesses are limited. Each rule has a test that tries to get around it, and accounts sharing a device get separate local databases.
 - **Quiet updates.** A new version is swapped in while the app is in the background, and never while a form is open.
 - **Made to be easy.** Large touch targets, labels on every tab, support for 200% text size, and automated accessibility checks while building.
 
@@ -63,6 +63,6 @@ npm test
 | `src/lib/sync.ts` | Sending and receiving changes |
 | `src/lib/repeats.ts` | Working out when something repeats |
 | `src/lib/backup.ts` | Making and restoring the backup file |
-| `src/lib/home.ts` | The family's shared lists |
+| `src/lib/home.ts`, `src/lib/chores.ts` | The family's shared lists and chores |
 | `supabase/setup.sql` | Tables and privacy rules |
 | `DESIGN.md` | Colors, type and layout rules |

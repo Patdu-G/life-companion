@@ -2,10 +2,13 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { CheckRow } from '../components/CheckRow'
+import { ChoreRow } from '../components/ChoreRow'
 import { GoalProgress } from '../components/GoalProgress'
 import { MoodPicker } from '../components/MoodPicker'
 import { SlotRow } from '../components/SlotRow'
 import { ButtonLink, Card, usePageTitle } from '../components/ui'
+import { myChores } from '../lib/chores'
+import { useFamily, useMe } from '../lib/family'
 import { useName } from '../lib/SyncProvider'
 import { addDays, dayOf, formatDay, formatShortDay, timeLeft, timeOf, useNow } from '../lib/dates'
 import { allGoals, entriesBetween, openDeadlines, saveEntry, scheduleForDay, tasksForToday, tickTask, type DayTask, type GoalWithSteps, type NamedDeadline } from '../lib/db'
@@ -26,8 +29,13 @@ export function Today() {
   const schedule = useLiveQuery(() => scheduleForDay(today), [today])
   const deadline = useLiveQuery(async () => (await openDeadlines(today)).find((d) => !d.doneOn), [today])
   const tasks = useLiveQuery(() => tasksForToday(today), [today])
+  const me = useMe()
+  const family = useFamily()
+  const chores = useLiveQuery(() => myChores(today, me), [today, me])
   const goal = useLiveQuery(async () => (await allGoals()).find((g) => !g.doneOn))
-  const done = tasks?.filter((t) => t.doneOn).length
+  // Chores with this person's name sit with their own tasks.
+  const all = [...(tasks ?? []), ...(chores ?? [])]
+  const done = all.filter((t) => t.doneOn).length
 
   return (
     <>
@@ -56,19 +64,22 @@ export function Today() {
 
       {deadline && <NextDeadline deadline={deadline} today={today} />}
 
-      {tasks && (
+      {tasks && chores && (
         <Card>
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-heading">Tasks</h2>
-            {tasks.length > 0 && <p className="text-caption text-muted">{done} of {tasks.length} done</p>}
+            {all.length > 0 && <p className="text-caption text-muted">{done} of {all.length} done</p>}
           </div>
-          {tasks.length > 0 ? (
-            <ul className="mt-1">{tasks.map((task) => <TaskRow key={task.id} task={task} today={today} />)}</ul>
+          {all.length > 0 ? (
+            <ul className="mt-1">
+              {tasks.map((task) => <TaskRow key={task.id} task={task} today={today} />)}
+              {family && chores.map((chore) => <ChoreRow key={chore.id} chore={chore} family={family} today={today} from="/" />)}
+            </ul>
           ) : (
             <p className="mt-1 text-muted">What is one thing you want to finish today?</p>
           )}
-          <ButtonLink look={tasks.length ? 'secondary' : 'primary'} to="/tasks/new" className="mt-3">
-            {tasks.length ? 'Add a task' : 'Add your first task'}
+          <ButtonLink look={all.length ? 'secondary' : 'primary'} to="/tasks/new" className="mt-3">
+            {all.length ? 'Add a task' : 'Add your first task'}
           </ButtonLink>
         </Card>
       )}
