@@ -16,4 +16,4 @@ Designed in Figma first, then built.
 - **Controls:** at least 44px tall, icon always with a visible label, 3px accent focus outline.
 - **Layout:** bottom tab bar below 1024px, sidebar from 1024px.
 - **Icons:** `src/components/Icon.tsx`, 24px grid, 2px rounded stroke.
-- **Logo:** the Today road over violet, teal and orange hills, with a big gold sun. Full drawing: `docs/images/logo.svg`, used for the home screen icons in `public/`. `public/icon.svg` is a simpler version with two hills and a wider road, for browser tabs. Home screen icons for iPhone and the maskable one fill the whole square.
+- **Logo:** the Today road over violet, teal and orange hills, with a big gold sun. Full drawing: `docs/images/logo.svg`, used for the home screen icons in `public/`. `public/icon.svg` is a simpler version with two hills and a wider road, for browser tabs. Home screen icons for iPhone and the maskable one fill the whole square. A new logo needs new file names, or installed Android apps keep the old one.

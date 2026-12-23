@@ -7,7 +7,7 @@ self.addEventListener('push', (event) => {
     // Phones stop delivering when a notification isn't shown, so always show something.
   }
   const { title = 'Life companion', body = 'Open the app to see what is new.', url = '/', tag } = reminder
-  event.waitUntil(self.registration.showNotification(title, { body, tag, icon: '/icon-192.png', data: { url } }))
+  event.waitUntil(self.registration.showNotification(title, { body, tag, icon: '/road-192.png', data: { url } }))
 })
 
 self.addEventListener('notificationclick', (event) => {

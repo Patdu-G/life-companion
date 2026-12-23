@@ -38,10 +38,11 @@ export default defineConfig({
         theme_color: '#F7B45B',
         background_color: '#FBF1DF',
         display: 'standalone',
+        // Chrome on Android only fetches a changed icon when its address changes, so rename these files with every new logo.
         icons: [
-          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/road-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/road-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/road-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),
