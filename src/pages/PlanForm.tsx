@@ -119,7 +119,7 @@ function Form({ plan, from }: { plan?: Plan; from: string }) {
           ))}
         </Card>
       )}
-      {errors.save && <p role="alert" className="text-row text-accent">{errors.save}</p>}
+      {errors.save && <p role="alert" className="text-row text-late">{errors.save}</p>}
       <div className="mt-2 grid gap-2">
         <Button type="submit">{plan ? 'Save changes' : 'Save plan'}</Button>
         {tapped && <Button look="secondary" onClick={skip}>Skip {formatShortDay(tapped)}</Button>}

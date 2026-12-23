@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { MODULES } from '../lib/modules'
 import { isForm } from '../lib/paths'
-import { usePreferences } from '../lib/preferences'
+import { paintTopBar, usePreferences } from '../lib/preferences'
 import { ErrorBoundary } from './ErrorBoundary'
 import { Icon, type IconName } from './Icon'
 
@@ -21,7 +21,7 @@ function NavLinks({ items, activePath, className }: { items: Destination[]; acti
       key={item.path}
       to={item.path}
       aria-current={item.path === activePath ? 'page' : undefined}
-      className={`rounded-control text-muted transition-colors hover:text-ink aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent ${className}`}
+      className={`rounded-control text-muted transition-colors hover:text-ink aria-[current=page]:bg-accent aria-[current=page]:text-surface ${className}`}
     >
       <Icon name={item.icon} />
       {item.name}
@@ -35,6 +35,14 @@ export function Shell() {
   const main = useRef<HTMLElement>(null)
   const lastPath = useRef(pathname)
   const navigate = useNavigate()
+
+  // Each part of the app has its own color (see index.css). Today, More and Settings use the main one.
+  const area = MODULES.find((m) => isInside(pathname, m.path))?.id
+  useLayoutEffect(() => {
+    if (area) document.documentElement.dataset.area = area
+    else delete document.documentElement.dataset.area
+    paintTopBar()
+  }, [area])
 
   // Someone tapped a reminder while the app was already open (see public/notifications.js).
   useEffect(() => {
@@ -69,16 +77,19 @@ export function Shell() {
         <NavLinks items={sidebar} activePath={sidebar.find((i) => isInside(pathname, i.path))?.path} className="flex min-h-12 items-center gap-3 px-3 text-row" />
       </nav>
 
-      <main
-        id="main"
-        ref={main}
-        tabIndex={-1}
-        className="mx-auto flex max-w-xl flex-col gap-4 px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[calc(7rem+env(safe-area-inset-bottom))] outline-none lg:max-w-2xl lg:py-10"
-      >
-        <ErrorBoundary key={pathname}>
-          <Outlet />
-        </ErrorBoundary>
-      </main>
+      {/* A container, so the sky can reach both edges without counting the scroll bar. */}
+      <div className="@container overflow-x-clip">
+        <main
+          id="main"
+          ref={main}
+          tabIndex={-1}
+          className="mx-auto flex max-w-xl flex-col gap-6 px-[min(1.25rem,20px)] pt-(--top) pb-[calc(7rem+env(safe-area-inset-bottom))] outline-none [--top:max(1.5rem,env(safe-area-inset-top))] lg:max-w-2xl lg:pb-10 lg:[--top:2.5rem]"
+        >
+          <ErrorBoundary key={pathname}>
+            <Outlet />
+          </ErrorBoundary>
+        </main>
+      </div>
 
       {!isForm(pathname) && <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="mx-auto flex max-w-xl gap-0.5 px-[6px] py-1.5">

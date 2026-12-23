@@ -1,4 +1,5 @@
-import { Button, Card, LinkRow, PageHeader } from '../components/ui'
+import { SkyHeader } from '../components/Sky'
+import { Button, Card, LinkRow } from '../components/ui'
 import { signOut, useAccount, type Account } from '../lib/account'
 import { dayOf, formatFullDay } from '../lib/dates'
 import { isInstalled } from '../lib/install'
@@ -19,7 +20,7 @@ export function Settings() {
   const saved = lastBackup()
   return (
     <>
-      <PageHeader title="Settings" />
+      <SkyHeader title="Settings" />
       {account.status === 'signedIn' && <AccountCard account={account.account} />}
       <Card>
         {account.status === 'signedIn' && <LinkRow to="/settings/name" icon="person" title="Your name" note={name} />}

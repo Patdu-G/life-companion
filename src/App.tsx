@@ -23,6 +23,7 @@ import { JournalEntry, JournalForm } from './pages/JournalEntry'
 import { Money } from './pages/Money'
 import { MoneyForm } from './pages/MoneyForm'
 import { MoneyLimits } from './pages/MoneyLimits'
+import { Moods } from './pages/Moods'
 import { More } from './pages/More'
 import { NoteForm } from './pages/NoteForm'
 import { PlanForm } from './pages/PlanForm'
@@ -67,6 +68,7 @@ function Screens() {
         <Route path="school/deadlines/new" element={<DeadlineForm />} />
         <Route path="school/deadlines/:id" element={<DeadlineForm />} />
         <Route path="journal" element={<Journal />} />
+        <Route path="journal/moods" element={<Moods />} />
         <Route path="journal/:day" element={<JournalEntry />} />
         <Route path="journal/:day/edit" element={<JournalForm />} />
         <Route path="goals" element={<Goals />} />

@@ -1,20 +1,27 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Icon } from '../components/Icon'
 import { BillRow } from '../components/Bills'
+import { Burst, useFinished } from '../components/Burst'
 import { CheckRow } from '../components/CheckRow'
 import { ChoreRow } from '../components/ChoreRow'
 import { GoalProgress } from '../components/GoalProgress'
+import { Icon } from '../components/Icon'
+import { MoodGraph } from '../components/MoodGraph'
 import { MoodPicker } from '../components/MoodPicker'
-import { SlotRow } from '../components/SlotRow'
-import { ButtonLink, Card, usePageTitle } from '../components/ui'
+import { MoodWeek } from '../components/MoodHills'
+import { MARK, Road, STOP } from '../components/Road'
+import { Sky } from '../components/Sky'
+import { ButtonLink, Pair, Tag, usePageTitle } from '../components/ui'
 import { myChores } from '../lib/chores'
 import { billsForToday, formatAmount, moneyNow } from '../lib/money'
+import type { ModuleId } from '../lib/modules'
 import { useFamily, useMe } from '../lib/family'
 import { useName } from '../lib/SyncProvider'
-import { addDays, dayOf, formatDay, formatShortDay, timeLeft, timeOf, useNow } from '../lib/dates'
-import { allGoals, entriesBetween, openDeadlines, saveEntry, scheduleForDay, tasksForToday, tickTask, type DayTask, type GoalWithSteps, type NamedDeadline } from '../lib/db'
+import { addDays, dayOf, formatDay, formatShortDay, formatTime, timeLeft, timeOf, useNow } from '../lib/dates'
+import { allGoals, changeDeadline, entriesBetween, openDeadlines, saveEntry, scheduleForDay, tasksForToday, tickTask, type DayTask, type NamedDeadline, type Slot } from '../lib/db'
 import { changeDraft, hasDraft } from '../lib/draft'
+import { arrangeDay } from '../lib/road'
 import { repeatText } from '../lib/repeats'
 import type { MoodId } from '../lib/moods'
 
@@ -28,125 +35,205 @@ export function Today() {
   const today = dayOf(now)
   const name = useName()
   usePageTitle()
-  const schedule = useLiveQuery(() => scheduleForDay(today), [today])
-  const deadline = useLiveQuery(async () => (await openDeadlines(today)).find((d) => !d.doneOn), [today])
-  const tasks = useLiveQuery(() => tasksForToday(today), [today])
-  const me = useMe()
-  const family = useFamily()
-  const chores = useLiveQuery(() => myChores(today, me), [today, me])
+  const deadline = useLiveQuery(async () => (await openDeadlines(today)).find((d) => !d.doneOn && d.day > today), [today])
   const money = useLiveQuery(() => moneyNow(today), [today])
-  const bills = useLiveQuery(() => billsForToday(today), [today])
   const goal = useLiveQuery(async () => (await allGoals()).find((g) => !g.doneOn))
-  // Chores with this person's name sit with their own tasks.
-  const all = [...(tasks ?? []), ...(chores ?? [])]
-  const done = all.filter((t) => t.doneOn).length
 
   return (
     <>
-      <header>
-        <p className="text-caption text-muted">{formatDay(today)}</p>
-        <h1 className="text-display tracking-tight wrap-anywhere">{greeting(now.getHours())}{name && `, ${name}`}</h1>
-      </header>
+      <Sky className="min-h-[318px] pb-[165px]">
+        <p className="text-row font-bold">{formatDay(today)}</p>
+        <h1 className="mt-1 max-w-[17rem] text-display tracking-tight wrap-anywhere">{greeting(now.getHours())}{name && `, ${name}`}</h1>
+      </Sky>
 
-      {/* Both lists load from the device in a moment, so wait instead of flashing the empty text. */}
-      {schedule && (
-        <Card>
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-heading">Today's schedule</h2>
-            <Link to="/calendar" className="flex min-h-11 items-center rounded-control px-1 text-caption font-bold text-accent hover:underline">See what's next</Link>
-          </div>
-          {schedule.length > 0 ? (
-            <ul className="mt-1 grid gap-1">
-              {schedule.map((slot) => <SlotRow key={slot.key} slot={slot} now={timeOf(now)} from="/" />)}
-            </ul>
-          ) : (
-            <p className="text-muted">Nothing planned yet. Add a class, a meeting or some rest.</p>
-          )}
-          <ButtonLink look="secondary" to="/plans/new" state={{ from: '/' }} className="mt-3">Add a plan</ButtonLink>
-        </Card>
+      <Day key={today} today={today} now={timeOf(now)} />
+      <MoodCheckIn key={`mood ${today}`} today={today} />
+
+      {(deadline || money || goal) && (
+        <section aria-labelledby="coming">
+          <h2 id="coming" className="text-heading">At a glance</h2>
+          {deadline && <Peek area="school" to="/school" label="Next deadline" title={deadline.title} aside={timeLeft(deadline.day, today)} />}
+          {money && <Peek area="money" to="/money" label="What's left" title={formatAmount(money.left)} note={money.spentToday ? `${formatAmount(money.spentToday)} spent today` : 'Nothing spent today'} />}
+          {goal && <Peek area="goals" to={`/goals/${goal.id}`} label="Goal" title={goal.title}><GoalProgress goal={goal} /></Peek>}
+          {money && <ButtonLink look="secondary" icon="plus" to="/money/new" state={{ from: '/' }} className="mt-4">Add spending</ButtonLink>}
+        </section>
       )}
-
-      {deadline && <NextDeadline deadline={deadline} today={today} />}
-
-      {tasks && chores && (
-        <Card>
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-heading">Tasks</h2>
-            {all.length > 0 && <p className="text-caption text-muted">{done} of {all.length} done</p>}
-          </div>
-          {all.length > 0 ? (
-            <ul className="mt-1">
-              {tasks.map((task) => <TaskRow key={task.id} task={task} today={today} />)}
-              {family && chores.map((chore) => <ChoreRow key={chore.id} chore={chore} family={family} today={today} from="/" />)}
-            </ul>
-          ) : (
-            <p className="mt-1 text-muted">What is one thing you want to finish today?</p>
-          )}
-          <ButtonLink look={all.length ? 'secondary' : 'primary'} to="/tasks/new" className="mt-3">
-            {all.length ? 'Add a task' : 'Add your first task'}
-          </ButtonLink>
-        </Card>
-      )}
-
-      <MoodCheckIn key={today} today={today} />
-
-      {(money || !!bills?.length) && (
-        <Card>
-          {money && (
-            <Link to="/money" className="group flex items-center gap-3 rounded-control">
-              <span className="min-w-0 flex-1">
-                <span className="block text-caption text-muted">What's left</span>
-                <span className="block text-heading wrap-anywhere group-hover:underline">{formatAmount(money.left)}</span>
-                <span className="block text-caption text-muted">{money.spentToday ? `${formatAmount(money.spentToday)} spent today` : 'Nothing spent today'}</span>
-              </span>
-              <Icon name="chevron-right" className="size-5 text-muted" />
-            </Link>
-          )}
-          {!!bills?.length && (
-            <div className={money ? 'mt-3 border-t border-line pt-3' : ''}>
-              <h2 className="text-row font-bold">Bills to pay</h2>
-              <ul>{bills.map((bill) => <BillRow key={bill.id} bill={bill} today={today} from="/" />)}</ul>
-            </div>
-          )}
-          <ButtonLink look="secondary" to="/money/new" state={{ from: '/' }} className="mt-3">Add spending</ButtonLink>
-        </Card>
-      )}
-
-      {goal && <NextGoal goal={goal} />}
     </>
   )
 }
 
-/** One tap saves the mood as today's journal entry. Words can be added after. */
+type Loose = { id: string; done: boolean; row: ReactNode }
+
+/** Everything for today on one road: what has a time in its place, and the rest in the gaps. */
+function Day({ today, now }: { today: string; now: string }) {
+  const me = useMe()
+  const family = useFamily()
+  const schedule = useLiveQuery(() => scheduleForDay(today), [today])
+  const deadlines = useLiveQuery(async () => (await openDeadlines(today)).filter((d) => d.day <= today), [today])
+  const tasks = useLiveQuery(() => tasksForToday(today), [today])
+  const chores = useLiveQuery(() => myChores(today, me), [today, me])
+  const bills = useLiveQuery(() => billsForToday(today), [today])
+  const [behind, setBehind] = useState<ReadonlySet<string>>()
+
+  // All of it loads from the device in a moment, so wait instead of flashing an empty day.
+  const ready = schedule && deadlines && tasks && chores && bills
+  const loose: Loose[] = !ready ? [] : [
+    ...deadlines.map((d) => ({ id: d.id, done: !!d.doneOn, row: <DeadlineRow key={d.id} deadline={d} today={today} /> })),
+    ...tasks.map((t) => ({ id: t.id, done: !!t.doneOn, row: <TaskRow key={t.id} task={t} today={today} /> })),
+    // Chores with this person's name sit with their own tasks.
+    ...(family ? chores.map((c) => ({ id: c.id, done: !!c.doneOn, row: <ChoreRow key={c.id} chore={c} family={family} today={today} from="/" /> })) : []),
+    ...bills.map((b) => ({ id: b.id, done: !!b.doneOn, row: <BillRow key={b.id} bill={b} today={today} from="/" /> })),
+  ]
+  const done = loose.filter((item) => item.done).length
+  const allDone = loose.length > 0 && done === loose.length
+  if (ready && !behind) setBehind(new Set(loose.filter((item) => item.done).map((item) => item.id)))
+  if (!ready || !behind) return <div className="min-h-96" />
+
+  return (
+    <section aria-label="Your day">
+      <Road>
+        {arrangeDay(schedule, loose, now, behind).map((stop) =>
+          stop.type === 'loose' ? stop.item.row
+            : stop.type === 'slot' ? <SlotStop key={stop.slot.key} slot={stop.slot} when={stop.when} />
+              : <SunStop key="sun" now={now} empty={!schedule.length && !loose.length} />)}
+        <DayEnd done={done} all={loose.length} allDone={allDone} />
+      </Road>
+      <Pair className="mt-5">
+        <ButtonLink icon="plus" to="/tasks/new">Add a task</ButtonLink>
+        <ButtonLink look="secondary" icon="plus" to="/plans/new" state={{ from: '/' }}>Add a plan</ButtonLink>
+      </Pair>
+    </section>
+  )
+}
+
+const areaOf = (slot: Slot) => (slot.to.startsWith('/school') ? 'school' : undefined)
+
+/** A plan or class on the road. The one happening now has the sun on it. */
+function SlotStop({ slot, when }: { slot: Slot; when: 'past' | 'now' | 'later' }) {
+  const area = areaOf(slot)
+  const place = slot.place && `, ${slot.place}`
+  return (
+    <li>
+      <Link to={slot.to} state={{ from: '/' }} className={`group flex min-h-15 items-center py-1 ${STOP}`}>
+        <span data-area={area} aria-hidden="true" className={MARK}>
+          {when === 'now' ? <Sun /> : <span className={`block size-5 rounded-full border-4 border-page ${when === 'past' ? 'bg-control' : 'bg-accent'}`} />}
+        </span>
+        {when === 'now' ? (
+          <span data-area={area} className="-ml-1 min-w-0 flex-1 rounded-2xl bg-accent px-4 py-2.5 text-surface">
+            <span className="block text-row font-bold wrap-anywhere group-hover:underline">{slot.title}</span>
+            <span className="block text-caption wrap-anywhere">Now, until {formatTime(slot.end)}{place}</span>
+          </span>
+        ) : (
+          <span className="min-w-0 flex-1 py-1">
+            <span className="block text-row wrap-anywhere">
+              <span className={`group-hover:underline ${when === 'past' ? 'text-muted' : ''}`}>{slot.title}</span>
+              {area && <Tag area={area} />}
+            </span>
+            <span className="block text-caption text-muted wrap-anywhere">
+              {when === 'past' ? `Ended ${formatTime(slot.end)}` : `${formatTime(slot.start)}, until ${formatTime(slot.end)}${place}`}
+            </span>
+          </span>
+        )}
+      </Link>
+    </li>
+  )
+}
+
+function Sun() {
+  return (
+    <span className="grid size-11 place-items-center">
+      <span className="sun-glow col-start-1 row-start-1 size-10 rounded-full bg-(--m5) opacity-50" />
+      <span className="col-start-1 row-start-1 size-7 rounded-full border-3 border-page bg-(--m5)" />
+    </span>
+  )
+}
+
+function SunStop({ now, empty }: { now: string; empty: boolean }) {
+  return (
+    <li className={`flex min-h-14 items-center ${STOP}`}>
+      <span aria-hidden="true" className={MARK}><Sun /></span>
+      <span className="min-w-0 flex-1 py-2">
+        <span className="block text-row">{empty ? 'Your day is open' : 'You are here'}</span>
+        <span className="block text-caption text-muted">{empty ? 'What is one thing you want to finish today?' : `Now, ${formatTime(now)}`}</span>
+      </span>
+    </li>
+  )
+}
+
+/** The end of the road, with a small celebration once everything is ticked. */
+function DayEnd({ done, all, allDone }: { done: number; all: number; allDone: boolean }) {
+  const finished = useFinished(allDone)
+  return (
+    <li className={`flex min-h-16 items-center ${STOP}`}>
+      <span aria-hidden="true" className={`${MARK} grid size-10 place-items-center rounded-full border-3 border-page ${allDone ? 'bg-(--m5) text-(--on-mood)' : 'bg-support text-surface'}`}>
+        <Icon key={finished} name={allDone ? 'star' : 'flag'} className={`size-5 ${finished ? 'pop' : ''}`} />
+        <Burst count={finished} />
+      </span>
+      <span className="min-w-0 flex-1 py-2">
+        {all > 0 && <span role="status" className="block text-row">{allDone ? 'All done. Enjoy the rest of your day.' : `${done} of ${all} done`}</span>}
+        <Link to="/calendar" className="inline-flex min-h-11 items-center text-caption font-bold text-accent hover:underline">See what's next</Link>
+      </span>
+    </li>
+  )
+}
+
+/** One line about another part of the app, in that part's color. */
+function Peek({ area, to, label, title, note, aside, children }: { area: ModuleId; to: string; label: string; title: string; note?: string; aside?: string; children?: ReactNode }) {
+  return (
+    <Link data-area={area} to={to} state={{ from: '/' }} className="group flex items-center gap-[12px] border-b border-line py-3">
+      <span className="grid size-[min(2.75rem,52px)] shrink-0 place-items-center rounded-control bg-accent text-surface"><Icon name={area} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-caption text-muted">{label}</span>
+        <span className="block text-row wrap-anywhere group-hover:underline">{title}</span>
+        {aside && <span className="block text-caption font-bold text-accent">{aside}</span>}
+        {note && <span className="block text-caption text-muted">{note}</span>}
+        {children}
+      </span>
+      <Icon name="chevron-right" className="size-5 text-muted" />
+    </Link>
+  )
+}
+
+function DeadlineRow({ deadline, today }: { deadline: NamedDeadline; today: string }) {
+  return (
+    <CheckRow
+      title={deadline.title}
+      area="school"
+      note={[deadline.doneOn ? 'Done' : timeLeft(deadline.day, today), deadline.subject].filter(Boolean).join('. ')}
+      done={!!deadline.doneOn}
+      onToggle={() => changeDeadline(deadline.id, { doneOn: deadline.doneOn ? null : today })}
+      to={`/school/deadlines/${deadline.id}`}
+      from="/"
+    />
+  )
+}
+
+/** One tap saves the mood as today's journal entry, and shows it next to the days before. Words can be added after. */
 function MoodCheckIn({ today }: { today: string }) {
-  const entry = useLiveQuery(async () => (await entriesBetween(today, today)).at(0) ?? null, [today])
-  if (entry === undefined) return null
+  const entries = useLiveQuery(() => entriesBetween(addDays(today, -13), today), [today])
+  const [tapped, setTapped] = useState(false)
+  if (!entries) return null
+  const entry = entries.find((e) => e.day === today)
   const choose = async (mood: MoodId | null) => {
+    setTapped(mood !== null)
     // Clearing the mood of an entry with no words leaves nothing, so the entry goes too.
     await saveEntry(today, { mood, deletedAt: mood || entry?.text ? null : new Date().toISOString() })
     changeDraft(`journal:${today}`, { mood })
   }
   const unsaved = hasDraft(`journal:${today}`)
   return (
-    <Card>
+    <section data-area="journal" className="-mx-2 rounded-[1.625rem] bg-surface p-4 text-ink shadow-[0_0_0_1px_var(--line)]">
       <MoodPicker legend="How are you feeling today?" value={entry?.mood ?? null} onChange={choose} />
-      <ButtonLink look="secondary" to={`/journal/${today}${entry?.text && !unsaved ? '' : '/edit'}`} state={{ from: '/' }} className="mt-3">
-        {unsaved ? 'Continue writing' : entry?.text ? "Open today's journal" : "Write today's journal"}
-      </ButtonLink>
-    </Card>
-  )
-}
-
-function NextGoal({ goal }: { goal: GoalWithSteps }) {
-  return (
-    <Link to={`/goals/${goal.id}`} state={{ from: '/' }} className="group flex items-center gap-3 rounded-card bg-surface p-4">
-      <span className="min-w-0 flex-1">
-        <span className="block text-caption text-muted">Goal</span>
-        <span className="block text-row wrap-anywhere group-hover:underline">{goal.title}</span>
-        <GoalProgress goal={goal} />
-      </span>
-      <Icon name="chevron-right" className="size-5 text-muted" />
-    </Link>
+      {tapped
+        ? <div className="mt-4"><MoodGraph first={addDays(today, -13)} last={today} entries={entries} title="Your last two weeks" /></div>
+        : <MoodWeek today={today} entries={entries} />}
+      <Pair className="mt-4">
+        <ButtonLink to={`/journal/${today}${entry?.text && !unsaved ? '' : '/edit'}`} state={{ from: '/' }}>
+          {unsaved ? 'Continue writing' : entry?.text ? "Open today's journal" : 'Write about it'}
+        </ButtonLink>
+        <ButtonLink look="secondary" icon="chart" to="/journal/moods" state={{ from: '/' }}>Mood graph</ButtonLink>
+      </Pair>
+    </section>
   )
 }
 
@@ -157,27 +244,11 @@ function TaskRow({ task, today }: { task: DayTask; today: string }) {
   return (
     <CheckRow
       title={task.title}
-      note={notes.join('. ') || undefined}
+      note={notes.join('. ') || (done ? 'Done' : 'Any time')}
       done={done}
       onToggle={() => tickTask(task.id, done ? null : today)}
       to={`/tasks/${task.id}`}
       from="/"
     />
-  )
-}
-
-function NextDeadline({ deadline, today }: { deadline: NamedDeadline; today: string }) {
-  return (
-    <Card>
-      <Link to="/school" className="group flex items-center gap-3 rounded-control">
-        <span className="grid size-11 shrink-0 place-items-center rounded-control bg-accent-soft text-accent"><Icon name="school" /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-caption text-muted">{deadline.day < today ? 'Late deadline' : 'Next deadline'}</span>
-          <span className="block text-row wrap-anywhere group-hover:underline">{deadline.title}</span>
-        </span>
-        <span className="text-caption font-bold text-accent">{timeLeft(deadline.day, today)}</span>
-        <Icon name="chevron-right" className="size-5 text-muted" />
-      </Link>
-    </Card>
   )
 }

@@ -57,6 +57,13 @@ const PreferencesContext = createContext<{
   setPreferences: Dispatch<SetStateAction<Preferences>>
 } | null>(null)
 
+/** The bar at the top of the phone matches whatever is right under it. */
+export function paintTopBar() {
+  const root = document.documentElement
+  const color = getComputedStyle(root).getPropertyValue('sky' in root.dataset ? '--sky1' : '--bg')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color.trim())
+}
+
 export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState(load)
   const [phoneIsDark, setPhoneIsDark] = useState(darkQuery.matches)
@@ -74,9 +81,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement
     root.dataset.theme = theme
     root.dataset.mode = shownMode
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim())
+    paintTopBar()
   }, [theme, shownMode])
 
   useEffect(() => {

@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { GoalProgress } from '../components/GoalProgress'
-import { ButtonLink, Card, LinkRow, PageHeader } from '../components/ui'
+import { SkyHeader } from '../components/Sky'
+import { ButtonLink, Card, LinkRow } from '../components/ui'
 import { dayOf, finishText, formatFullDay, useNow } from '../lib/dates'
 import { allGoals } from '../lib/db'
 
@@ -10,9 +11,12 @@ export function Goals() {
   const goals = useLiveQuery(allGoals)
   const open = goals?.filter((g) => !g.doneOn)
   const finished = goals?.filter((g) => g.doneOn).sort((a, b) => b.doneOn!.localeCompare(a.doneOn!))
+  // The one with the nearest finish date that has steps to count.
+  const next = open?.find((g) => g.steps.length > 0)
+  const big = !goals ? ' ' : next && `${next.steps.filter((s) => s.doneOn).length} of ${next.steps.length}`
   return (
     <>
-      <PageHeader title="Goals" />
+      <SkyHeader title="Goals" big={big} text={next && `steps done for ${next.title}`} />
       {open && finished && (
         <>
           {open.length === 0 && (
@@ -22,17 +26,17 @@ export function Goals() {
             </Card>
           )}
           {open.map((goal) => (
-            <Link key={goal.id} to={`/goals/${goal.id}`} className="group rounded-card bg-surface p-4">
+            <Link key={goal.id} to={`/goals/${goal.id}`} className="group border-b border-line pb-5">
               <h2 className="text-heading wrap-anywhere group-hover:underline">{goal.title}</h2>
               <p className="text-caption text-muted">{finishText(goal.finishBy, today)}</p>
               <GoalProgress goal={goal} />
             </Link>
           ))}
-          <ButtonLink to="/goals/new">{goals?.length ? 'Add a goal' : 'Add your first goal'}</ButtonLink>
+          <ButtonLink icon="plus" to="/goals/new">{goals?.length ? 'Add a goal' : 'Add your first goal'}</ButtonLink>
           {finished.length > 0 && (
             <Card>
               <h2 className="text-heading">Finished</h2>
-              {finished.map((g) => <LinkRow key={g.id} to={`/goals/${g.id}`} icon="check" title={g.title} note={formatFullDay(g.doneOn!, today)} />)}
+              {finished.map((g) => <LinkRow key={g.id} to={`/goals/${g.id}`} icon="flag" title={g.title} note={formatFullDay(g.doneOn!, today)} />)}
             </Card>
           )}
         </>

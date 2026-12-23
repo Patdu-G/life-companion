@@ -51,6 +51,12 @@ export function timeLeft(day: string, today: string) {
   return days === 0 ? 'Due today' : days === 1 ? 'Tomorrow' : `${days} days`
 }
 
+/** The same as a headline: Today, Tomorrow, Friday or Dec 28. */
+export function shortWhen(day: string, today: string) {
+  const days = daysBetween(today, day)
+  return days < 0 ? timeLeft(day, today) : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days < 7 ? formatWeekday(day) : formatMonthDay(day)
+}
+
 /** The end time to suggest after a new start: unchanged if it still fits, otherwise an hour later the same day. */
 export function endAfter(start: string, end: string) {
   if (!start || !end || end > start) return end

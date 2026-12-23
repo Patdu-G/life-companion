@@ -65,7 +65,7 @@ export function ItemList({ list, family, heading }: { list: string; family: Fami
   return (
     <Card>
       {(heading || items.length > 0) && (
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
           {heading && <h2 className="text-heading">{heading}</h2>}
           {items.length > 0 && <p className="text-caption text-muted">{left ? `${left} ${words.left}` : 'All done'}</p>}
         </div>

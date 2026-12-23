@@ -3,10 +3,11 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Bills } from '../components/Bills'
 import { Icon } from '../components/Icon'
 import { MoneyRow } from '../components/MoneyRow'
-import { ButtonLink, Card, Meter, PageHeader, StepLink } from '../components/ui'
+import { SkyHeader } from '../components/Sky'
+import { ButtonLink, Card, Meter, Pair, StepLink } from '../components/ui'
 import { addDays, dayOf, finishText, formatFullDay, formatMonth, monthOf, readDay, useNow } from '../lib/dates'
 import type { Money as Entry } from '../lib/db'
-import { categoryName, formatAmount, isSavings, limitsNow, moneyBetween, moneyNow, savingsGoals, type SavingsWithMoney } from '../lib/money'
+import { categoryIcon, categoryName, formatAmount, isSavings, limitsNow, moneyBetween, moneyNow, savingsGoals, type SavingsWithMoney } from '../lib/money'
 
 export function Money() {
   const today = dayOf(useNow())
@@ -14,7 +15,7 @@ export function Money() {
   const goals = useLiveQuery(savingsGoals)
   return (
     <>
-      <PageHeader title="Money" />
+      <SkyHeader title="Money" big={now === undefined ? ' ' : now ? formatAmount(now.left) : undefined} text={now && <>What's left{now.saved > 0 && <span className="mt-0.5 block text-caption font-semibold">Plus {formatAmount(now.saved)} in savings</span>}</>} />
       {now === null && (
         <Card>
           <h2 className="text-heading">How much do you have now?</h2>
@@ -25,14 +26,11 @@ export function Money() {
       )}
       {now && (
         <Card>
-          <h2 className="text-row text-muted">What's left</h2>
-          <p className="text-display tracking-tight wrap-anywhere">{formatAmount(now.left)}</p>
-          {now.saved > 0 && <p className="mt-1 text-muted">Plus {formatAmount(now.saved)} in savings</p>}
-          {now.left < 0 && <p className="mt-1 text-muted">You've spent more than you added. If some money is missing here, add it as money in.</p>}
-          <div className="mt-3 grid gap-2">
+          {now.left < 0 && <p className="mb-3 text-muted">You've spent more than you added. If some money is missing here, add it as money in.</p>}
+          <Pair>
             <ButtonLink to="/money/new">Add spending</ButtonLink>
             <ButtonLink to="/money/new?kind=in" look="secondary">Add money in</ButtonLink>
-          </div>
+          </Pair>
         </Card>
       )}
       {now !== undefined && goals && (
@@ -67,7 +65,7 @@ function SavingsList({ goals, today }: { goals: SavingsWithMoney[]; today: strin
           </li>
         ))}
       </ul>
-      <ButtonLink to="/money/savings/new" look="secondary" className="mt-3">Add a savings goal</ButtonLink>
+      <ButtonLink icon="plus" to="/money/savings/new" look="secondary" className="mt-3">Add a savings goal</ButtonLink>
     </Card>
   )
 }
@@ -106,7 +104,7 @@ function Month({ today, goals }: { today: string; goals: SavingsWithMoney[] }) {
         {where.length > 0 && (
           <>
             <h3 className="mt-4 border-t border-line pt-4 text-row font-bold">Where it went</h3>
-            <ul className="mt-2 grid gap-3">{where.map((row) => <Spent key={row.id} {...row} />)}</ul>
+            <ul className="mt-1 *:py-3">{where.map((row) => <Spent key={row.id} {...row} />)}</ul>
           </>
         )}
         {isNow && <ButtonLink to="/money/limits" look="quiet" className="mt-2 -mb-2">{Object.keys(limits).length ? 'Change monthly limits' : 'Set monthly limits'}</ButtonLink>}
@@ -145,14 +143,14 @@ function Total({ name, amount }: { name: string; amount: number }) {
 function Spent({ id, spent, limit }: { id: string; spent: number; limit?: number }) {
   return (
     <li>
-      <p className="flex justify-between gap-4 text-row">
-        <span className="text-muted">{categoryName('out', id)}</span>
+      <p className="flex flex-wrap justify-between gap-x-4 text-row">
+        <span className="flex min-w-0 items-center gap-2.5"><Icon name={categoryIcon(id)} className="size-5 text-accent" />{categoryName('out', id)}</span>
         <span className="text-right wrap-anywhere">{formatAmount(spent)}{limit ? ` of ${formatAmount(limit)}` : ''}</span>
       </p>
       {limit !== undefined && (
         <>
           <span className="mt-1.5 block"><Meter part={spent} whole={limit} /></span>
-          <p className={`mt-1 text-caption ${spent > limit ? 'font-semibold text-accent' : 'text-muted'}`}>
+          <p className={`mt-1 text-caption ${spent > limit ? 'font-semibold text-late' : 'text-muted'}`}>
             {spent > limit ? `${formatAmount(spent - limit)} over the limit` : `${formatAmount(limit - spent)} left`}
           </p>
         </>

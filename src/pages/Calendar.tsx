@@ -1,8 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useSearchParams } from 'react-router-dom'
+import { SkyHeader } from '../components/Sky'
 import { SlotRow } from '../components/SlotRow'
-import { Button, ButtonLink, Card, LinkRow, PageHeader, Segmented, StepLink } from '../components/ui'
-import { addDays, dayOf, formatDay, formatMonth, formatMonthDay, formatWeekday, monthOf, readDay, useNow, weekOf } from '../lib/dates'
+import { Button, ButtonLink, Card, LinkRow, Pair, Segmented, StepLink } from '../components/ui'
+import { addDays, dayOf, formatDay, formatMonth, formatMonthDay, formatWeekday, formatTime, monthOf, readDay, shortWhen, useNow, weekOf } from '../lib/dates'
 import { repeatText } from '../lib/repeats'
 import { allSubjects, itemsByDay, type DayItems } from '../lib/db'
 
@@ -11,6 +12,7 @@ const VIEWS: { id: View; name: string }[] = [
   { id: 'week', name: 'Week' },
   { id: 'month', name: 'Month' },
 ]
+const LOOK_AHEAD = 14
 const FAR_AHEAD = '9999-12-31'
 
 /**
@@ -43,7 +45,7 @@ export function Calendar() {
 
   return (
     <>
-      <PageHeader title="Calendar" />
+      <NextUp today={today} />
       <Segmented
         name="view"
         legend={<legend className="sr-only">View</legend>}
@@ -52,7 +54,7 @@ export function Calendar() {
         onChange={(next) => setParams(address({ view: next, day: selected ?? undefined, at: isCurrent ? undefined : anchor }), { replace: true })}
       />
 
-      <section aria-label={view === 'week' ? 'Week' : 'Month'} className="rounded-card bg-surface p-3">
+      <section aria-label={view === 'week' ? 'Week' : 'Month'} className="rounded-card bg-surface p-3 shadow-[0_0_0_1px_var(--line)]">
         <div className="mb-1 flex items-center justify-between">
           <StepLink to={address({ at: addDays(first, -1) })} label={`Previous ${view}`} back />
           <h2 className="text-center text-heading" aria-live="polite">
@@ -97,6 +99,21 @@ export function Calendar() {
         : <DayList days={shown} items={items} today={today} isCurrent={isCurrent} view={view} from={from} />)}
     </>
   )
+}
+
+/** The next thing after today, because Today already answers what's on now. */
+function NextUp({ today }: { today: string }) {
+  const tomorrow = addDays(today, 1)
+  const next = useLiveQuery(async () => {
+    const items = await itemsByDay(tomorrow, addDays(today, LOOK_AHEAD), today)
+    const day = Object.keys(items).sort()[0]
+    return day ? { day, ...items[day] } : null
+  }, [today])
+  if (!next) return <SkyHeader title="Calendar" big={next === null ? 'All clear' : ' '} text={next === null ? 'Nothing planned in the next two weeks' : undefined} />
+  const [slot] = next.schedule
+  const due = next.deadlines[0] ?? next.goals[0]
+  const text = slot ? `${slot.title}, ${formatTime(slot.start)}` : due ? `${due.title} is due` : next.tasks[0]?.title
+  return <SkyHeader title="Calendar" big={shortWhen(next.day, today)} text={text} />
 }
 
 function DayLink({ day, to, today, selected, items, showWeekday, column }: {
@@ -145,9 +162,9 @@ function Items({ items, day, today, from }: { items: DayItems; day: string; toda
     <ul className="mt-1 grid gap-1">
       {items.deadlines.map((d) => (
         <li key={d.id}>
-          <Link to={`/school/deadlines/${d.id}`} state={{ from }} className="group flex min-h-14 items-center gap-3 rounded-control px-3 py-2">
+          <Link to={`/school/deadlines/${d.id}`} state={{ from }} className="group flex min-h-14 flex-wrap items-center gap-x-3 rounded-control px-3 py-2">
             <span className={`w-18 shrink-0 text-caption font-bold ${d.doneOn ? 'text-muted' : 'text-accent'}`}>{d.doneOn ? 'Done' : 'Due'}</span>
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-[1_1_8rem]">
               <span className="block text-row wrap-anywhere group-hover:underline">{d.title}</span>
               {d.subject && <span className="block text-caption text-muted wrap-anywhere">{d.subject}</span>}
             </span>
@@ -156,9 +173,9 @@ function Items({ items, day, today, from }: { items: DayItems; day: string; toda
       ))}
       {items.goals.map((g) => (
         <li key={g.id}>
-          <Link to={`/goals/${g.id}`} state={{ from }} className="group flex min-h-14 items-center gap-3 rounded-control px-3 py-2">
+          <Link to={`/goals/${g.id}`} state={{ from }} className="group flex min-h-14 flex-wrap items-center gap-x-3 rounded-control px-3 py-2">
             <span className={`w-18 shrink-0 text-caption font-bold ${g.doneOn ? 'text-muted' : 'text-accent'}`}>{g.doneOn ? 'Done' : 'Goal'}</span>
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-[1_1_8rem]">
               <span className="block text-row wrap-anywhere group-hover:underline">{g.title}</span>
               {!g.doneOn && <span className="block text-caption text-muted">Finish by this day</span>}
             </span>
@@ -170,14 +187,14 @@ function Items({ items, day, today, from }: { items: DayItems; day: string; toda
         const row = (
           <>
             <span className="w-18 shrink-0 text-caption font-semibold text-muted">{day < today ? 'Done' : 'Any time'}</span>
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-[1_1_8rem]">
               <span className="block text-row wrap-anywhere group-hover:underline">{task.title}</span>
               {task.goal && <span className="block text-caption text-muted wrap-anywhere">Goal: {task.goal}</span>}
               {task.repeat && <span className="block text-caption text-muted wrap-anywhere">{repeatText(task.repeat)}</span>}
             </span>
           </>
         )
-        const look = 'flex min-h-13 items-center gap-3 rounded-control px-3 py-2'
+        const look = 'flex min-h-13 flex-wrap items-center gap-x-3 rounded-control px-3 py-2'
         return (
           <li key={task.id}>
             {day < today
@@ -213,10 +230,10 @@ function SelectedDay({ day, today, items, from, all }: { day: string; today: str
       )}
       <div className="grid gap-2">
         {day > today && (
-          <>
-            <ButtonLink to={`/plans/new?day=${day}`} state={{ from }}>Add a plan</ButtonLink>
-            <ButtonLink look="secondary" to={`/tasks/new?day=${day}`} state={{ from }}>Add a task</ButtonLink>
-          </>
+          <Pair>
+            <ButtonLink icon="plus" to={`/plans/new?day=${day}`} state={{ from }}>Add a plan</ButtonLink>
+            <ButtonLink icon="plus" look="secondary" to={`/tasks/new?day=${day}`} state={{ from }}>Add a task</ButtonLink>
+          </Pair>
         )}
         <ButtonLink look="quiet" to={{ search: all }} replace>Show all days</ButtonLink>
       </div>
@@ -264,8 +281,8 @@ function DayList({ days, items, today, isCurrent, view, from }: {
         </>
       )}
       {/* Pinned just above the tab bar so it's reachable however long the list gets. */}
-      <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] -mx-5 bg-page px-5 py-3 lg:bottom-0">
-        <ButtonLink to="/plans/new" state={{ from }}>Add a plan</ButtonLink>
+      <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] -mx-[min(1.25rem,20px)] bg-page px-[min(1.25rem,20px)] py-3 lg:bottom-0">
+        <ButtonLink icon="plus" to="/plans/new" state={{ from }}>Add a plan</ButtonLink>
       </div>
     </>
   )

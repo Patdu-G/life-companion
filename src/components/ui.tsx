@@ -1,5 +1,6 @@
 import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { Link, type LinkProps } from 'react-router-dom'
+import { MODULES, type ModuleId } from '../lib/modules'
 import { Icon, type IconName } from './Icon'
 
 export function usePageTitle(title?: string) {
@@ -23,36 +24,47 @@ export function PageHeader({ title, back }: { title: string; back?: { to: string
   )
 }
 
+/** One group on a screen. Its rows are split by lines instead of sitting in a box. */
 export function Card({ children }: { children: ReactNode }) {
-  return <section className="rounded-card bg-surface p-4">{children}</section>
+  return <section className="[&>ul]:divide-y [&>ul]:divide-line">{children}</section>
+}
+
+/** A small colored label that says which part of the app something comes from. */
+export function Tag({ area }: { area: ModuleId }) {
+  return <span data-area={area} className="ml-2 inline-block whitespace-nowrap rounded-md bg-accent px-1.5 align-[1px] text-[0.8125rem] leading-snug font-bold text-surface no-underline">{MODULES.find((m) => m.id === area)!.name}</span>
+}
+
+/** Two buttons side by side, or one above the other when the words are big. */
+export function Pair({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-2 ${className}`}>{children}</div>
 }
 
 /** A bar that fills up. The words next to it say the same, so screen readers skip it. */
 export function Meter({ part, whole }: { part: number; whole: number }) {
   return (
-    <span aria-hidden="true" className="block h-2 overflow-hidden rounded-full bg-support-soft">
-      <span className={`block h-full rounded-full ${part > whole ? 'bg-accent' : 'bg-support'}`} style={{ width: `${Math.max(0, Math.min(100, (part / whole) * 100))}%` }} />
+    <span aria-hidden="true" className="block h-2.5 overflow-hidden rounded-full bg-support-soft">
+      <span className={`block h-full rounded-full ${part > whole ? 'bg-late' : 'bg-support'}`} style={{ width: `${Math.max(0, Math.min(100, (part / whole) * 100))}%` }} />
     </span>
   )
 }
 
-const BUTTON = 'flex min-h-13 w-full items-center justify-center rounded-control px-4 py-3 text-center text-row font-bold transition-colors disabled:opacity-60'
+const BUTTON = 'flex min-h-13 w-full items-center justify-center gap-2 rounded-control px-4 py-3 text-center text-row font-bold transition-colors disabled:opacity-60'
 const LOOKS = {
   primary: 'bg-accent text-surface hover:bg-accent/90',
   secondary: 'border-[1.5px] border-control bg-surface text-ink hover:border-ink',
   quiet: 'text-accent hover:underline',
 }
-type Look = { look?: keyof typeof LOOKS }
+type Look = { look?: keyof typeof LOOKS; icon?: IconName }
 
-export function Button({ look = 'primary', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & Look) {
-  return <button type="button" className={`${BUTTON} ${LOOKS[look]} ${className}`} {...props} />
+export function Button({ look = 'primary', icon, className = '', children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & Look) {
+  return <button type="button" className={`${BUTTON} ${LOOKS[look]} ${className}`} {...props}>{icon && <Icon name={icon} className="size-5" />}{children}</button>
 }
 
-export function ButtonLink({ look = 'primary', className = '', ...props }: LinkProps & Look) {
-  return <Link className={`${BUTTON} ${LOOKS[look]} ${className}`} {...props} />
+export function ButtonLink({ look = 'primary', icon, className = '', children, ...props }: LinkProps & Look) {
+  return <Link className={`${BUTTON} ${LOOKS[look]} ${className}`} {...props}>{icon && <Icon name={icon} className="size-5" />}{children}</Link>
 }
 
-const CONTROL = 'block min-h-13 w-full min-w-0 rounded-control border-[1.5px] border-control bg-surface px-4 py-3 text-row text-ink aria-invalid:border-accent'
+const CONTROL = 'block min-h-13 w-full min-w-0 rounded-control border-[1.5px] border-control bg-surface px-4 py-3 text-row text-ink aria-invalid:border-late'
 type Labelled = { id: string; label: string; error?: string }
 const errorProps = (id: string, error?: string) => ({
   id,
@@ -71,7 +83,7 @@ function Labelled({ id, label, error, children }: Labelled & { children: ReactNo
 }
 
 export function ErrorText({ id, children }: { id?: string; children: ReactNode }) {
-  return <p id={id} role="alert" className="mt-1.5 text-caption font-semibold text-accent">{children}</p>
+  return <p id={id} role="alert" className="mt-1.5 text-caption font-semibold text-late">{children}</p>
 }
 
 export function Field({ id, label, error, ...input }: InputHTMLAttributes<HTMLInputElement> & Labelled) {
@@ -126,20 +138,24 @@ export function Segmented<T extends string>({ name, legend, options, value, onCh
 /** Moves a week or month back or forward by changing only the address. */
 export function StepLink({ to, label, back = false }: { to: string; label: string; back?: boolean }) {
   return (
-    <Link to={{ search: to }} replace aria-label={label} className="grid size-11 place-items-center rounded-control text-accent hover:bg-accent-soft">
+    <Link to={{ search: to }} replace aria-label={label} className="grid size-[min(2.75rem,52px)] place-items-center rounded-control text-accent hover:bg-accent-soft">
       <Icon name={back ? 'back' : 'chevron-right'} />
     </Link>
   )
 }
 
-export function LinkRow({ to, from, icon, title, note, oneLine = false }: { to: string; from?: string; icon: IconName; title: string; note: string; oneLine?: boolean }) {
+export function LinkRow({ to, from, icon, title, note, area, mood, oneLine = false }: { to: string; from?: string; icon: IconName; title: string; note: string; area?: ModuleId; mood?: number | null; oneLine?: boolean }) {
   return (
-    <Link to={to} state={from ? { from } : undefined} className="group flex min-h-16 items-center gap-3 rounded-control py-2">
-      <span className="grid size-11 shrink-0 place-items-center rounded-control bg-accent-soft text-accent">
+    <Link to={to} state={from ? { from } : undefined} className="group flex min-h-16 items-center gap-[12px] border-b border-line py-2.5">
+      <span
+        data-area={area}
+        className={`grid size-[min(2.75rem,52px)] shrink-0 place-items-center rounded-control ${!mood ? 'bg-accent text-surface' : mood === 1 ? 'text-(--on-low)' : 'text-(--on-mood)'}`}
+        style={mood ? { background: `var(--m${mood})` } : undefined}
+      >
         <Icon name={icon} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-row group-hover:underline">{title}</span>
+        <span className="block text-row wrap-anywhere group-hover:underline">{title}</span>
         <span className={`text-caption text-muted wrap-anywhere ${oneLine ? 'line-clamp-1' : 'block'}`}>{note}</span>
       </span>
       <Icon name="chevron-right" className="size-5 text-muted" />

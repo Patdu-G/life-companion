@@ -3,15 +3,16 @@ import { PageHeader, Segmented } from '../components/ui'
 import { usePreferences, type Mode, type Theme } from '../lib/preferences'
 
 const THEMES: { id: Theme; name: string; note: string }[] = [
-  { id: 'earthy', name: 'Earthy', note: 'Cream, terracotta and olive' },
-  { id: 'wood', name: 'Neutral wood', note: 'Warm white, beige and walnut' },
+  { id: 'earthy', name: 'Sun and hills', note: 'A color for each part of the app' },
+  { id: 'wood', name: 'Neutral wood', note: 'Quiet beige and walnut everywhere' },
 ]
 const MODES: { id: Mode; name: string }[] = [
   { id: 'light', name: 'Light' },
   { id: 'dark', name: 'Dark' },
   { id: 'match', name: 'Match phone' },
 ]
-const SWATCHES = ['bg-page', 'bg-accent', 'bg-support', 'bg-accent-soft']
+// One color from each part of the app. In Neutral wood they're all the same one.
+const SWATCHES = [undefined, 'journal', 'calendar', 'school', 'goals', 'home', 'money']
 
 export function Appearance() {
   const { preferences, shownMode, update } = usePreferences()
@@ -30,7 +31,9 @@ export function Appearance() {
               <input type="radio" name="theme" className="sr-only" checked={preferences.theme === theme.id} onChange={() => update({ theme: theme.id })} />
               {/* These attributes make the swatches use this card's own theme colors. */}
               <span data-theme={theme.id} data-mode={shownMode} className="mb-3 flex h-14 overflow-hidden rounded-control border border-line" aria-hidden="true">
-                {SWATCHES.map((color) => <span key={color} className={`flex-1 ${color}`} />)}
+                {theme.id === 'wood'
+                  ? ['bg-page', 'bg-accent-soft', 'bg-support', 'bg-accent'].map((color) => <span key={color} className={`flex-1 ${color}`} />)
+                  : SWATCHES.map((area) => <span key={area ?? 'today'} data-area={area} className="flex-1 bg-accent" />)}
               </span>
               <span className="flex items-center gap-2">
                 <span className="flex-1">

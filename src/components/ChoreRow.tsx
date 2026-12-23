@@ -11,7 +11,7 @@ export function ChoreRow({ chore, family, today, from }: { chore: Chore; family:
   const me = useMe()
   const { day, doneOn } = chore
   const notes = [
-    from === '/' ? 'Home chore' : !doneOn && (chore.forId ? `For ${nameOf(family, chore.forId, me)}` : 'For anyone'),
+    from === '/' ? 'Your chore' : !doneOn && (chore.forId ? `For ${nameOf(family, chore.forId, me)}` : 'For anyone'),
     doneOn && `Done by ${nameOf(family, chore.doneBy, me)}`,
     !doneOn && day < today && `Waiting since ${day === addDays(today, -1) ? 'yesterday' : formatShortDay(day)}`,
     !doneOn && day > today && (day === addDays(today, 1) ? 'Tomorrow' : formatShortDay(day)),
@@ -20,6 +20,7 @@ export function ChoreRow({ chore, family, today, from }: { chore: Chore; family:
   return (
     <CheckRow
       title={chore.title}
+      area="home"
       note={notes.join('. ')}
       done={!!doneOn}
       onToggle={() => tickChore(chore.id, doneOn ? null : today, me)}

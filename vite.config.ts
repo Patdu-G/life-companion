@@ -35,8 +35,8 @@ export default defineConfig({
         short_name: 'Companion',
         description: 'Tasks, journal, goals and school in one calm app.',
         lang: 'en',
-        theme_color: '#F3EBDD',
-        background_color: '#F3EBDD',
+        theme_color: '#F7B45B',
+        background_color: '#FBF1DF',
         display: 'standalone',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },

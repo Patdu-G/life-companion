@@ -1,5 +1,6 @@
 import { change, db, fresh, mixIds, tickSeries, type Bill, type HouseBill, type Money, type Savings } from './db'
 import { addDays, monthOf } from './dates'
+import type { IconName } from '../components/Icon'
 
 // Money is private to each person, except household bills. Amounts are whole centavos, so adding many never drifts by a cent.
 
@@ -35,6 +36,12 @@ export const isSavings = (row: Pick<Money, 'category'>) => row.category === SAVI
 export const categoriesOf = (kind: Kind): { id: string; name: string }[] => CATEGORIES[kind]
 const categoryOf = (kind: Kind, id: string) => categoriesOf(kind).find((c) => c.id === id) ?? { id: 'other', name: 'Other' }
 export const categoryName = (kind: Kind, id: string) => (id === SAVINGS ? 'Savings' : categoryOf(kind, id).name)
+
+const ICONS: Record<string, IconName> = {
+  food: 'food', transport: 'bus', school: 'school', load: 'phone', shopping: 'cart', bills: 'bill', health: 'heart', fun: 'star',
+  allowance: 'money', pay: 'money', gift: 'gift', start: 'money', [SAVINGS]: 'flag',
+}
+export const categoryIcon = (id: string): IconName => ICONS[id] ?? 'more'
 
 const MOST = 999_999_999_99
 

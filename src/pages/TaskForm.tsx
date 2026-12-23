@@ -130,7 +130,7 @@ function Form({ task, goal, from }: { task?: Task; goal?: Goal; from: string }) 
           <LinkRow to={`/goals/${goal.id}`} icon="goals" title={goal.title} note="This step is part of this goal" />
         </Card>
       )}
-      {errors.save && <p role="alert" className="text-row text-accent">{errors.save}</p>}
+      {errors.save && <p role="alert" className="text-row text-late">{errors.save}</p>}
       <div className="mt-2 grid gap-2">
         <Button type="submit">{task ? 'Save changes' : 'Save task'}</Button>
         {goal && !unplanned && !task?.doneOn && <Button look="secondary" onClick={unplan}>Do it another time</Button>}

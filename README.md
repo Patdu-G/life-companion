@@ -1,3 +1,5 @@
+<img src="docs/images/logo.svg" width="72" alt="">
+
 # Life companion
 
 A calm, private place for your day: schedule, tasks, calendar, journal, goals and school in one app. It installs on phones and computers, works without internet, and keeps your devices in sync.
@@ -6,8 +8,8 @@ I made it for my family. It had to be simple enough for people who aren't into t
 
 <p>
   <img src="docs/images/welcome.png" width="24%" alt="Welcome screen with an illustrated sunrise and a Continue with Google button">
-  <img src="docs/images/today.png" width="24%" alt="Today screen with a schedule, the next deadline and tasks">
-  <img src="docs/images/journal-dark.png" width="24%" alt="Journal in dark mode, with a mood for each day of the month">
+  <img src="docs/images/today.png" width="24%" alt="Today screen with the day drawn as a road through hills">
+  <img src="docs/images/journal-dark.png" width="24%" alt="Journal in dark mode, with the month drawn as hills colored by mood">
   <img src="docs/images/school-dark.png" width="24%" alt="School in dark mode, with deadlines and subjects">
 </p>
 
@@ -17,10 +19,10 @@ I made it for my family. It had to be simple enough for people who aren't into t
 
 ## What it does
 
-- **Today:** the day's schedule, tasks, next deadline and a quick mood check.
+- **Today:** the whole day as a winding road, with plans, tasks, chores and bills in order and the sun at the time it is now.
 - **Calendar:** a week or month of plans, classes and due dates.
 - **School:** subjects with weekly class times, notes and deadlines.
-- **Journal:** one entry a day with a mood, and a calendar to look back on.
+- **Journal:** one entry a day with a mood. The month is drawn as hills, taller on better days, and a graph shows moods over time.
 - **Goals:** steps that can be sent to a day as tasks.
 - **Home:** chores, groceries, things to buy and lists the family names, all shared. A chore with your name also shows in your Today. People join with a code, and only Home is shared.
 - **Money:** type in what you spend and what comes in, and see what's left. Set monthly limits, save up for things and keep track of bills. Private to you, even from family.
@@ -28,7 +30,7 @@ I made it for my family. It had to be simple enough for people who aren't into t
 - **Repeats:** tasks and plans can come back every day, week or month. Missed ones don't pile up.
 - **Reminders:** a morning summary, an evening one only if something is still open, and a notice before classes and plans. They arrive even when the app is closed, and never show amounts or journal entries.
 - **Backup:** one file with everything, which opens as a page to read and can bring entries back.
-- **Fits the person:** two themes in light and dark, a choice of tabs, and one first question ("Are you studying?") that sets up the app.
+- **Fits the person:** a colorful and a quiet theme in light and dark, a choice of tabs, and one first question ("Are you studying?") that sets up the app.
 
 ## How it works
 

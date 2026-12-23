@@ -3,7 +3,8 @@ import { useState, type FormEvent } from 'react'
 import { Bills } from '../components/Bills'
 import { ChoreRow } from '../components/ChoreRow'
 import { ItemList } from '../components/ItemList'
-import { Button, ButtonLink, Card, ErrorText, Field, LinkRow, PageHeader } from '../components/ui'
+import { SkyHeader } from '../components/Sky'
+import { Button, ButtonLink, Card, ErrorText, Field, LinkRow } from '../components/ui'
 import { useAccount } from '../lib/account'
 import { allChores } from '../lib/chores'
 import { dayOf, useNow } from '../lib/dates'
@@ -16,9 +17,15 @@ export function Home() {
   const account = useAccount()
   const family = useFamily()
   const { status } = useSync()
+  const today = dayOf(useNow())
+  const chores = useLiveQuery(() => allChores(today), [today])
+  const due = chores?.filter((c) => c.day <= today || c.doneOn)
+  const left = due?.filter((c) => !c.doneOn).length
   return (
     <>
-      <PageHeader title="Home" />
+      {family && due
+        ? <SkyHeader title="Home" big={left ? `${left} to do` : due.length ? 'All done' : 'All clear'} text={left ? 'around the house today' : due.length ? 'Every chore for today is finished' : 'No chores today'} />
+        : <SkyHeader title="Home" />}
       {account.status !== 'signedIn' ? (
         <Card><p className="text-muted">Shared lists need an account, and this copy of the app doesn't have accounts turned on.</p></Card>
       ) : family === undefined ? (
@@ -31,7 +38,7 @@ export function Home() {
           <Bills family={family} />
           <Card>
             <LinkRow to="/home/family" icon="people" title="Family" note={family.members.length > 1 ? `Shared by ${new Intl.ListFormat('en-US').format(family.members.map((m) => m.name))}` : 'Only you so far'} />
-            {family.members.length === 1 && <ButtonLink to="/home/family" look="secondary" className="mt-2">Invite your family</ButtonLink>}
+            {family.members.length === 1 && <ButtonLink to="/home/family" look="secondary" className="mt-3">Invite your family</ButtonLink>}
           </Card>
         </>
       )}
@@ -109,7 +116,7 @@ function Chores({ family }: { family: Family }) {
 
   return (
     <Card>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
         <h2 className="text-heading">Chores</h2>
         {now.length > 0 && <p className="text-caption text-muted">{left ? `${left} to do` : 'All done'}</p>}
       </div>
@@ -122,7 +129,7 @@ function Chores({ family }: { family: Family }) {
           {showLater && <ul>{later.map((c) => <ChoreRow key={c.id} chore={c} family={family} today={today} from="/home" />)}</ul>}
         </>
       )}
-      <ButtonLink to="/home/chores/new" look="secondary" className="mt-3">Add a chore</ButtonLink>
+      <ButtonLink icon="plus" to="/home/chores/new" className="mt-3">Add a chore</ButtonLink>
     </Card>
   )
 }
@@ -137,7 +144,7 @@ function MoreLists() {
       <h2 className="text-heading">More lists</h2>
       <LinkRow to={`/home/lists/${THINGS}`} icon="cart" title="Things to buy" note={waiting[THINGS] ? left(THINGS) : 'Bigger things for the house'} />
       {lists.map((list) => <LinkRow key={list.id} to={`/home/lists/${list.id}`} icon="list" title={list.title} note={left(list.id)} />)}
-      <ButtonLink to="/home/lists/new" look="secondary" className="mt-2">Make a list</ButtonLink>
+      <ButtonLink icon="plus" to="/home/lists/new" look="secondary" className="mt-3">Make a list</ButtonLink>
     </Card>
   )
 }

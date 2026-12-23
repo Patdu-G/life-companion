@@ -11,10 +11,10 @@ export function SlotRow({ slot, now, from }: { slot: Slot; now?: string; from: s
       <Link
         to={slot.to}
         state={{ from }}
-        className={`group flex min-h-14 items-center gap-3 rounded-control px-3 py-2 ${isNow ? 'bg-accent-soft' : ''}`}
+        className={`group flex min-h-14 flex-wrap items-center gap-x-3 rounded-control px-3 py-2 ${isNow ? 'bg-accent-soft' : ''}`}
       >
         <span className={`w-18 shrink-0 text-caption font-semibold ${isNow ? 'text-accent' : 'text-muted'}`}>{formatTime(slot.start)}</span>
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-[1_1_8rem]">
           <span className={`block text-row wrap-anywhere group-hover:underline ${isOver ? 'text-muted' : ''}`}>{slot.title}</span>
           <span className={`block text-caption wrap-anywhere ${isNow ? 'text-ink' : 'text-muted'}`}>
             {isNow ? 'Now, until ' : isOver ? 'Ended ' : 'Until '}
