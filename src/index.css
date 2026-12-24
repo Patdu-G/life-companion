@@ -1,4 +1,5 @@
-@import 'tailwindcss';
+/* Looks for style names in this folder only, so words in the docs and checks don't become styles. */
+@import 'tailwindcss' source('.');
 
 /*
  * Each part of the app has its own color. Shell puts data-area on the page, and a tag or row can carry its own.

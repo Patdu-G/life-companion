@@ -1,6 +1,8 @@
 node_modules
 dist
 dist-remind
+checks/.builds
+checks/.pictures
 .env
 .env.*
 !.env.example

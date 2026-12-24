@@ -9,6 +9,6 @@ Host: Cloudflare Pages, free plan, by uploading the `dist` folder. Checked on 20
 
 If `supabase/setup.sql` changed, run it in the Supabase SQL Editor **before** uploading. Until then the new version can't send changes, though they stay safe on the device. Running it again never deletes anything.
 
-To update later: raise the version number (`npm version 1.7.0 --no-git-tag-version`), build again and upload `dist` as a new deployment of the same project. Installed apps pick it up in the background, never while a form is open. Each device checks every file first, so an upload that is still spreading can't leave it with a blank screen (that happened once, on 2026-12-24).
+To update later: raise the version number (`npm version 1.8.0 --no-git-tag-version`), run `npm test` and `npm run check`, build again and upload `dist` as a new deployment of the same project. Installed apps pick it up in the background, never while a form is open. Each device checks every file first, so an upload that is still spreading can't leave it with a blank screen (that happened once, on 2026-12-24).
 
 The offline copy needs `https://`, so it doesn't work at the home Wi-Fi address.

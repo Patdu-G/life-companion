@@ -2,6 +2,8 @@
 
 # Life companion
 
+[![Checks](https://github.com/Patdu-G/life-companion/actions/workflows/checks.yml/badge.svg)](https://github.com/Patdu-G/life-companion/actions/workflows/checks.yml)
+
 A calm, private place for your day: schedule, tasks, calendar, journal, goals and school in one app. It installs on phones and computers, works without internet, and keeps your devices in sync.
 
 I made it for my family. It had to be simple enough for people who aren't into tech, and still useful enough for me every day.
@@ -48,6 +50,8 @@ React, TypeScript, Tailwind CSS and Vite, with Dexie (IndexedDB) on the device a
 
 The tests run the sync code between simulated devices against a real local Postgres, using the same `supabase/setup.sql` as the live database.
 
+Browser checks then walk through the built app in a hidden Chrome the way a family would: two people sharing lists, ticking things without internet, paying bills, searching, and updating from the version before without losing anything. They also look for accessibility problems, in dark mode and on small screens with large text. All of it runs on GitHub with every push.
+
 ## Run it
 
 ```sh
@@ -58,7 +62,8 @@ npm run dev
 It opens at http://localhost:5180 and works without an account, saving on that device only. To turn on sign-in and sync, follow [docs/sign-in-setup.md](docs/sign-in-setup.md), then [docs/reminders-setup.md](docs/reminders-setup.md) for reminders.
 
 ```sh
-npm test
+npm test        # logic, sync and privacy rules
+npm run check   # walks through the app in Chrome, which has to be installed
 ```
 
 ## Where things are
@@ -72,8 +77,10 @@ npm test
 | `src/lib/backup.ts` | Making and restoring the backup file |
 | `src/lib/home.ts`, `src/lib/chores.ts` | The family's shared lists and chores |
 | `src/lib/money.ts` | Amounts, what's left, limits, savings and bills |
+| `src/lib/search.ts` | Finding words in every area |
 | `src/lib/reminders.ts` | What each reminder says, and when |
 | `src/lib/notifications.ts` | Turning reminders on for a device |
 | `supabase/functions/remind` | Sending the reminders |
 | `supabase/setup.sql` | Tables and privacy rules |
+| `checks` | The browser checks and the pretend server they use |
 | `DESIGN.md` | Colors, type and layout rules |
