@@ -2,6 +2,7 @@ import type { EntityTable } from 'dexie'
 import type { IconName } from '../components/Icon'
 import { dayOf, formatFullDay, formatShortDay, formatTime, formatWeekdays } from './dates'
 import { db, type Saved } from './db'
+import { formatLength, mealName } from './health'
 import { GROCERIES, THINGS } from './home'
 import type { ModuleId } from './modules'
 import { categoryIcon, categoryName, formatAmount, isSavings } from './money'
@@ -12,7 +13,7 @@ import { readFamily } from './sync'
 
 // Search reads what's on this device, so it works without internet and the words typed never leave it.
 
-const GROUPS = ['Tasks', 'Plans', 'Deadlines', 'Subjects', 'Notes', 'Journal', 'Goals', 'People', 'Money', 'Bills', 'Savings goals', 'Home'] as const
+const GROUPS = ['Tasks', 'Plans', 'Deadlines', 'Subjects', 'Notes', 'Journal', 'Goals', 'People', 'Health', 'Money', 'Bills', 'Savings goals', 'Home'] as const
 export type Group = (typeof GROUPS)[number]
 
 /** One thing that can be found, and where it opens. */
@@ -65,8 +66,8 @@ function joinDone<T extends { title: string; doneOn: string | null }>(rows: T[],
 /** Everything on this device that can be found. */
 export async function readEverything(today: string, hidden: readonly ModuleId[] = []): Promise<Found[]> {
   const kept = async <T extends Saved>(table: EntityTable<T, 'id'>) => ((await table.toArray()) as T[]).filter((row) => !row.deletedAt)
-  const [family, people, tasks, plans, subjects, deadlines, notes, entries, goals, ledger, bills, savings, housebills, chores, items, lists] = await Promise.all([
-    readFamily(), peopleByNext(today), kept(db.tasks), kept(db.plans), kept(db.subjects), kept(db.deadlines), kept(db.notes), kept(db.entries), kept(db.goals),
+  const [family, people, health, tasks, plans, subjects, deadlines, notes, entries, goals, ledger, bills, savings, housebills, chores, items, lists] = await Promise.all([
+    readFamily(), peopleByNext(today), kept(db.health), kept(db.tasks), kept(db.plans), kept(db.subjects), kept(db.deadlines), kept(db.notes), kept(db.entries), kept(db.goals),
     kept(db.ledger), kept(db.bills), kept(db.savings), kept(db.housebills), kept(db.chores), kept(db.items), kept(db.lists),
   ])
   const date = (day: string) => formatFullDay(day, today)
@@ -119,6 +120,12 @@ export async function readEverything(today: string, hidden: readonly ModuleId[] 
         note: join(person.next && `${person.next.label} on ${date(person.next.day)}`, waits && 'waiting for a reply') || 'No dates yet',
         tags: [person.birthday && 'birthday', ...person.dates.map((d) => d.title), waits && `reply ${person.replyNote}`].filter(Boolean).join(' '), about: person.next ? date(person.next.day) : '', day: person.next?.day ?? '',
       }
+    }),
+    // Water and sleep have no words to find.
+    ...health.filter((row) => row.kind === 'meal' || row.kind === 'workout').map((row): Found => {
+      const isMeal = row.kind === 'meal'
+      const what = isMeal ? mealName(row.part) : formatLength(row.amount ?? 0)
+      return { id: row.id, group: 'Health', to: `/health/${isMeal ? 'meals' : 'workouts'}/${row.id}?day=${row.day}`, icon: isMeal ? 'food' : 'workout', area: 'health', title: row.title, note: join(what, shortDate(row.day)), text: isMeal ? '' : row.note, tags: isMeal ? what : 'workout', about: date(row.day), day: row.day }
     }),
     // Payments show under their bill, and money moved into savings under its goal.
     ...ledger.filter((row) => !isSavings(row) && !(row.forId && billIds.has(row.forId))).map((row): Found => {

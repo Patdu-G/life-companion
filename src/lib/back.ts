@@ -10,6 +10,7 @@ const PLACES = [
   ['/goals/', 'Goal'],
   ['/goals', 'Goals'],
   ['/people', 'People'],
+  ['/health', 'Health'],
   ['/search', 'Search'],
   ['/more', 'More'],
 ] as const

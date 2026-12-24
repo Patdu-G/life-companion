@@ -1,0 +1,236 @@
+// Logging water, sleep, meals and workouts, goals, looking back, and the same day on two devices.
+import { ok, start, w } from './browser.mjs'
+import { addSample } from './sample.mjs'
+
+const { B, end, person } = await start('health')
+const me = await person('alex', { sampleDay: true })
+await me.go('/home', 'First one here?')
+await me.click('Start a family')
+await me.until('Groceries')
+await addSample(me)
+
+const at = () => me.js('location.pathname + location.search')
+const back = async () => {
+  await me.js(`document.querySelector('main header a').click()`)
+  await w(500)
+}
+const lake = () => me.js(`new DOMMatrix(getComputedStyle(document.querySelector('.lake')).transform).f`)
+const focused = () => me.js('document.activeElement.id')
+
+// Nobody gets Health on Today without asking. The sample day is Thursday, December 24.
+await me.go('/', 'Good morning')
+await me.until('At a glance')
+ok('no Health card before it is used', !(await me.js(`!!document.querySelector('#health')`)))
+await me.go('/more', 'Settings')
+await me.click('Health')
+await me.until('How did you sleep last night?')
+await me.shot('empty')
+await me.audit('empty')
+
+// Goals.
+await me.click('Goals')
+await me.until('All of them are optional')
+await me.click('Set a goal for Water')
+await me.click('Set a goal for Sleep')
+await me.click('Set a goal for Workouts')
+await me.click('Less Sleep')
+ok('goals can be set and changed', (await me.sees('8 glasses')) && (await me.sees('7 h 30 min')))
+await me.shot('goals')
+await me.audit('goals')
+await me.click('Remove the goal for Workouts')
+ok('and removed', await me.js(`!!document.querySelector('[aria-label="Set a goal for Workouts"]')`))
+await me.click('Set a goal for Workouts')
+await back()
+
+// Water, and the lake that rises with it.
+await me.until('0 of 8 glasses')
+const low = await lake()
+await me.click('Add a glass')
+await me.click('Add a glass')
+await me.click('Add a glass')
+await me.until('3 of 8 glasses')
+await w(900)
+ok('the lake rises', (await lake()) < low - 20)
+await me.click('Take one back')
+ok('a glass can be taken back', await me.sees('2 of 8 glasses'))
+
+// Sleep.
+await me.click('Add sleep')
+await me.until('Fell asleep')
+ok('the form hides the tab bar', await me.js(`![...document.querySelectorAll('nav')].at(-1).getClientRects().length`))
+await me.click('Save sleep')
+ok('asks for the times', (await me.sees('Pick when you fell asleep')) && (await focused()) === 'start')
+await me.set('start', '23:15')
+await me.set('end', '06:45')
+ok('the hours are worked out', await me.sees('7 h 30 min'))
+await me.click('Okay')
+await me.shot('sleep')
+await me.audit('sleep')
+await me.click('Save sleep')
+await me.until('slept last night, felt okay')
+ok('sleep is the big number', await me.sees('7h 30m'))
+ok('the night is drawn', (await me.sees('11:15 PM')) && (await me.sees('6:45 AM')))
+await me.shot('night')
+await me.js(`document.querySelector('main a[href*="/health/sleep"]').click()`)
+await me.until('Fell asleep')
+await me.click('I only know the hours')
+await me.set('hours', 'x')
+await me.click('Save sleep')
+ok('odd hours ask again', (await me.sees('Type the hours')) && (await focused()) === 'hours')
+await me.set('hours', '7.5')
+await me.click('Save sleep')
+await me.until('slept last night')
+ok('hours alone are enough, and no bedtime is made up', (await me.sees('7h 30m')) && !(await me.js(`!!document.querySelector('.night')`)))
+
+// Meals and workouts.
+await me.click('Add a meal')
+await me.until('What did you have?')
+await me.click('Lunch')
+await me.click('Save meal')
+ok('asks what it was', (await me.sees('Write a few words first')) && (await focused()) === 'title')
+await me.set('title', 'Rice and <b>adobo</b>')
+await me.shot('meal')
+await me.audit('meal')
+await me.click('Save meal')
+ok('the meal is listed as written', await me.sees('Rice and <b>adobo</b>'))
+await me.click('Add a meal')
+await me.until('What did you have?')
+ok('lunch is not offered twice, but a snack always is', await me.js(`(() => { const all = [...document.querySelectorAll('main label')].map((e) => e.innerText.trim()); return !all.includes('Lunch') && all.includes('Snack') })()`))
+await back()
+await me.click('Add a workout')
+await me.until('What did you do?')
+await me.click('Save workout')
+ok('asks what and how long', (await me.sees('Pick what you did first')) && (await me.sees('Type the minutes')))
+await me.click('Something else')
+await me.set('own', 'Badminton')
+await me.click('45 min')
+await me.shot('workout')
+await me.audit('workout')
+await me.click('Save workout')
+ok('the workout is listed', (await me.sees('Badminton, 45 min')) && (await me.sees('1 of 3 this week')))
+await me.click('Badminton')
+await me.until('Your own word')
+await me.click('Delete')
+await me.until('Workout deleted')
+ok('deleted', !(await me.has('Badminton, 45 min')))
+await me.click('Undo')
+ok('undo brings it back', await me.sees('Badminton, 45 min'))
+
+// Another day.
+await me.click('Day before')
+await me.until('Yesterday')
+ok('yesterday starts empty', (await me.sees('No sleep added for this day')) && (await me.sees('0 of 8 glasses')))
+for (let i = 0; i < 8; i++) await me.click('Add a glass')
+ok('a goal can be reached on a past day', (await me.sees('8 of 8 glasses')) && (await me.sees('Goal reached')))
+await me.click('Add sleep')
+await me.until('Fell asleep')
+await me.set('start', '22:00')
+await me.set('end', '06:30')
+await me.click('Save sleep')
+await me.until('slept the night before')
+ok('saving returns to that day', (await at()) === '/health?day=2026-12-23')
+await me.click('Next day')
+await me.until('slept last night')
+ok('today has no next day', !(await me.js(`!!document.querySelector('[aria-label="Next day"]')`)))
+await me.go('/health?day=2027-01-05', 'slept last night')
+ok('a day that has not come opens today', await me.js(`document.querySelector('main h2').innerText === 'Today'`))
+await me.shot('health')
+await me.audit('health')
+
+// Today, now that it's used.
+await me.go('/', 'Good morning')
+await me.until('Open Health')
+await me.click('Add a glass')
+ok('water can be added from Today', (await me.sees('3 of 8 glasses')) && (await me.sees('Slept 7 h 30 min')))
+await me.shot('today')
+await me.audit('today')
+
+// Two more weeks, so there is something to look back on.
+await me.js(`(async () => {
+  const db = await new Promise((r) => { const q = indexedDB.open(localStorage.getItem('life-companion:database') || 'life-companion'); q.onsuccess = () => r(q.result) })
+  const t = db.transaction('health', 'readwrite')
+  for (let i = 2; i < 24; i++) {
+    const day = '2026-12-' + String(24 - i).padStart(2, '0'), at = '2026-12-24T01:00:00.000Z'
+    const add = (row) => t.objectStore('health').put({ id: crypto.randomUUID(), createdAt: at, updatedAt: at, deletedAt: null, day, title: '', part: '', amount: null, start: null, end: null, note: '', ...row })
+    add({ kind: 'water', amount: 4 + (i * 7) % 6, note: 'other' })
+    if (i % 5) add({ kind: 'sleep', amount: 330 + (i * 53) % 200, part: 'okay' })
+    if (!(i % 3)) add({ kind: 'workout', title: 'Walk', amount: 30 })
+  }
+  await new Promise((r) => { t.oncomplete = r })
+})()`)
+await me.go('/health', 'Look back')
+await me.click('Look back')
+await me.until('The last 7 full days')
+await me.until('Sleep next to mood')
+await me.shot('week')
+await me.audit('week')
+await me.js(`document.querySelector('[aria-label^="Wednesday, December 23"]').click()`)
+ok('a day can be read', await me.sees('Wednesday, December 23: 8 h 30 min of sleep, mood good'))
+await me.click('Month')
+await me.until('You reached both goals on')
+await me.shot('month')
+await me.audit('month')
+await me.js(`document.querySelector('main a[aria-label^="Wednesday, December 23"]').click()`)
+await me.until('slept the night before')
+ok('a day in the month opens', (await at()) === '/health?day=2026-12-23')
+
+// Search, reminders and hiding.
+await me.go('/search', 'Find a word')
+await me.set('words', 'badminton')
+ok('search finds workouts', await me.sees('45 min, Thu, Dec 24'))
+await me.click('Badminton')
+await me.until('Your own word')
+await back()
+ok('Back returns to the results', (await at()) === '/search')
+await me.go('/settings/areas', "Turn off what you don't need")
+await me.click('Health')
+await me.go('/', 'Good morning')
+await me.until('At a glance')
+ok('a hidden Health leaves Today', !(await me.js(`!!document.querySelector('#health')`)))
+await me.go('/settings/areas', "Turn off what you don't need")
+await me.click('Health')
+await w(2500)
+
+// The same day on the laptop, with water added on both while neither can reach the server.
+const laptop = await person('alex', { sampleDay: true })
+await laptop.size(1280, 844)
+await laptop.go('/health', '3 of 8 glasses')
+ok('goals and entries follow to another device', (await laptop.sees('7h 30m')) && (await laptop.sees('Badminton')))
+await me.go('/health', '3 of 8 glasses')
+await fetch(`${B}/check?down=1`)
+await me.click('Add a glass')
+await laptop.click('Add a glass')
+await laptop.click('Add a glass')
+await w(1500)
+await fetch(`${B}/check?down=0`)
+// The app looks again every 30 seconds. Here it's asked to sooner, for as long as a slow computer needs.
+const counts = () => Promise.all([me, laptop].map((one) => one.js(`document.querySelector('main [role=status]')?.innerText`)))
+for (let i = 0; i < 8 && (await counts()).some((text) => text !== '6 of 8 glasses'); i++) {
+  for (const one of [me, laptop]) await one.sync()
+}
+ok(`every glass counts: ${(await counts()).join(', ')}`, (await counts()).every((text) => text === '6 of 8 glasses'))
+await laptop.shot('desktop')
+await laptop.audit('desktop')
+
+// Dark, and very large words on a small screen.
+await me.size(390, 844, 'dark')
+await me.go('/health', 'slept last night')
+await me.shot('dark')
+await me.audit('dark')
+await me.size(320, 700)
+await me.s('Page.addScriptToEvaluateOnNewDocument', { source: "addEventListener('DOMContentLoaded', () => document.documentElement.style.fontSize = '32px')" })
+for (const [name, place, text] of [
+  ['health', '/health', 'slept last night'],
+  ['sleep', '/health/sleep', 'How many hours?'],
+  ['workout', '/health/workouts/new', 'What did you do?'],
+  ['goals', '/health/goals', 'All of them are optional'],
+  ['week', '/health/back', 'Sleep next to mood'],
+  ['month', '/health/back?month=2026-12', 'You reached both goals on'],
+  ['today', '/', 'Open Health'],
+]) {
+  await me.go(place, text)
+  await w(500)
+  await me.shot(`big-${name}`)
+  await me.audit(`200% ${name}`)
+}
+await end()

@@ -6,6 +6,7 @@ import { Burst, useFinished } from '../components/Burst'
 import { CheckRow } from '../components/CheckRow'
 import { ChoreRow } from '../components/ChoreRow'
 import { GoalProgress } from '../components/GoalProgress'
+import { HealthCard } from '../components/HealthCard'
 import { Icon, type IconName } from '../components/Icon'
 import { MoodGraph } from '../components/MoodGraph'
 import { MoodPicker } from '../components/MoodPicker'
@@ -16,7 +17,7 @@ import { Sky } from '../components/Sky'
 import { ButtonLink, Pair, Tag, usePageTitle } from '../components/ui'
 import { myChores } from '../lib/chores'
 import { billsForToday, formatAmount, moneyNow } from '../lib/money'
-import type { ModuleId } from '../lib/modules'
+import { MODULES, type ModuleId } from '../lib/modules'
 import { useFamily, useMe } from '../lib/family'
 import { useName } from '../lib/SyncProvider'
 import { addDays, dayOf, formatDay, formatShortDay, formatTime, timeLeft, timeOf, useNow } from '../lib/dates'
@@ -61,6 +62,7 @@ export function Today() {
 
       <Day key={today} today={today} now={timeOf(now)} />
       {shows('journal') && <MoodCheckIn key={`mood ${today}`} today={today} />}
+      {shows('health') && <HealthCard today={today} />}
 
       {(soon.length > 0 || glance.deadline || glance.money || glance.goal) && (
         <section aria-labelledby="coming">
@@ -214,7 +216,7 @@ function DayEnd({ done, all, allDone, calendar }: { done: number; all: number; a
 }
 
 /** One line about another part of the app, in that part's color. */
-function Peek({ area, icon = area, to, label, title, note, aside, children }: { area: ModuleId; icon?: IconName; to: string; label: string; title: string; note?: string; aside?: string; children?: ReactNode }) {
+function Peek({ area, icon = MODULES.find((m) => m.id === area)!.icon, to, label, title, note, aside, children }: { area: ModuleId; icon?: IconName; to: string; label: string; title: string; note?: string; aside?: string; children?: ReactNode }) {
   return (
     <Link data-area={area} to={to} state={{ from: '/' }} className="group flex items-center gap-[12px] border-b border-line py-3">
       <span className="grid size-[min(2.75rem,52px)] shrink-0 place-items-center rounded-control bg-accent text-surface"><Icon name={icon} /></span>

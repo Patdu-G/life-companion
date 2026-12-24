@@ -36,6 +36,12 @@
   --line: #e0d5ef; --control: #8d7aad; --accent-soft: #e9ddfa; --support-soft: #e3d8f3; --late: #b3261e; --sky1: #b99be8;
   --sky2: #ece0fa; --h1: #a07dd8; --h2: #7547bd; --h3: #4d2a89;
 }
+[data-theme='earthy'][data-mode='light'][data-area='health'],
+[data-theme='earthy'][data-mode='light'] [data-area='health'] {
+  --bg: #fcf4fb; --surface: #ffffff; --text: #34123a; --muted: #75507a; --accent: #8a2f8f; --support: #8a2f8f;
+  --line: #ecd8ec; --control: #a07ca4; --accent-soft: #f5def4; --support-soft: #f0d9f0; --late: #b3261e; --sky1: #dd9fe2;
+  --sky2: #f9e6f7; --h1: #c680cd; --h2: #9a42a3; --h3: #662070;
+}
 [data-theme='earthy'][data-mode='light'][data-area='people'],
 [data-theme='earthy'][data-mode='light'] [data-area='people'] {
   --bg: #f8faec; --surface: #ffffff; --text: #262e0c; --muted: #5b6638; --accent: #566a0f; --support: #566a0f;
@@ -85,6 +91,12 @@
   --line: #392d50; --control: #9280ae; --accent-soft: #44306b; --support-soft: #392a57; --late: #ff9d92; --sky1: #160f33;
   --sky2: #4d3582; --h1: #553b8c; --h2: #3e296d; --h3: #2b1b50;
 }
+[data-theme='earthy'][data-mode='dark'][data-area='health'],
+[data-theme='earthy'][data-mode='dark'] [data-area='health'] {
+  --bg: #1e1221; --surface: #29192d; --text: #f9e7fa; --muted: #cba7ce; --accent: #e6a0eb; --support: #e6a0eb;
+  --line: #44294a; --control: #9f7fa3; --accent-soft: #51295a; --support-soft: #45264c; --late: #ff9d92; --sky1: #231033;
+  --sky2: #6a3370; --h1: #74387b; --h2: #55275c; --h3: #3b1941;
+}
 [data-theme='earthy'][data-mode='dark'][data-area='people'],
 [data-theme='earthy'][data-mode='dark'] [data-area='people'] {
   --bg: #181b0f; --surface: #222616; --text: #f1f6da; --muted: #b7c290; --accent: #c4da6e; --support: #c4da6e;
@@ -117,6 +129,10 @@
   --trail: #8a7355; --sun: #fbeed8; --mist: #3a312a; --star: 1; --cloud: 0.12;
   --m1: #5b4a3d; --m2: #a08a74; --m3: #c2a987; --m4: #dcb988; --m5: #f1cf94; --on-mood: #20160e; --on-low: #ffffff;
 }
+
+/* Water and the night in Health are the same in both themes. */
+:root { --water: #2f8fd0; --water-top: #7cc4ef; --night: #2b2350; --moon: #ffe9a8; }
+:root[data-mode='dark'] { --water: #3a86bd; --water-top: #74b9e2; }
 
 @theme inline {
   --color-page: var(--bg);
@@ -175,6 +191,9 @@
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 
+/* From dusk to morning. */
+.night { background: linear-gradient(90deg, #7a4a86, var(--night) 18%, var(--night) 58%, #f0a35c 82%, #ffd98a); }
+
 /* Movement. Anyone whose phone asks for less movement gets the same screens, standing still. */
 @media (prefers-reduced-motion: no-preference) {
   .cloud { animation: drift 16s ease-in-out infinite alternate; }
@@ -182,6 +201,8 @@
   .star { animation: twinkle 3s ease-in-out infinite alternate; }
   .sun-glow { animation: glow 3s ease-in-out infinite; }
   .sunrise { animation: sunrise 1.1s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+  .lake { transition: transform 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.25); }
+  .wave { animation: wave 5s ease-in-out infinite alternate; }
   .hill { animation: hill 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
   .mood-hill { animation: grow 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; transform-origin: 50% 100%; }
   .burst { animation: burst 0.8s cubic-bezier(0.1, 0.7, 0.3, 1) both; }
@@ -192,6 +213,7 @@
   .burst { display: none; }
 }
 @keyframes drift { to { transform: translateX(34px); } }
+@keyframes wave { to { transform: translateX(-60px); } }
 @keyframes twinkle { from { opacity: 0.25; } }
 @keyframes glow { 50% { transform: scale(1.14); } }
 @keyframes sunrise { from { transform: translateY(80px); } }

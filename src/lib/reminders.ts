@@ -27,6 +27,8 @@ export type Person = {
   due: Dated[]
   /** Birthdays and other yearly days, as 'MM-DD'. Missing until the database has them. */
   yearly?: Dated[]
+  /** The days that reached each health goal. A goal that isn't set is null, and all of it is when they didn't ask for this. */
+  health?: { water: string[] | null; sleep: string[] | null } | null
   plans: Timed[]
   subjects: Subject[]
   /** Recent days with something written in the journal. The words themselves never leave the database. */
@@ -89,8 +91,11 @@ export function remindersFor(person: Person, now: Date): Reminder[] {
     const body = lines([['Today', [...birthdays, ...dueToday]], ['Late', late], ...ahead])
     if (body) found.push({ key: `morning ${today} ${person.morning}`, title: open ? `${count(open)} for today` : birthdays.length ? 'A day to remember' : 'Coming up', body, url: '/' })
   }
-  if (isTime(person.evening) && open) {
-    found.push({ key: `evening ${today} ${person.evening}`, title: `${count(open)} still open`, body: lines([['Today', dueToday], ['Late', late]]), url: '/' })
+  if (isTime(person.evening)) {
+    const { water, sleep } = person.health ?? {}
+    const goals = [water && !water.includes(today) && 'water', sleep && !sleep.includes(today) && 'sleep'].filter((goal) => !!goal).join(' and ')
+    const body = [lines([['Today', dueToday], ['Late', late]]), goals && `Health goals not reached yet: ${goals}`].filter(Boolean).join('\n')
+    if (body) found.push({ key: `evening ${today} ${person.evening}`, title: open ? `${count(open)} still open` : 'Before the day ends', body, url: open ? '/' : '/health' })
   }
   if (isTime(person.journal) && !person.written.includes(today)) {
     found.push({ key: `journal ${today} ${person.journal}`, title: 'How was your day?', body: 'Write a line or two in your journal.', url: `/journal/${today}/edit` })

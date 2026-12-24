@@ -1,6 +1,7 @@
 import type { Table } from 'dexie'
 import { formatDay, formatMonthName, formatTime, readDay, WEEKDAYS } from './dates'
-import { after, db, mixIds, type Bill, type Entry, type Goal, type Limit, type Chore, type HouseBill, type Item, type Money, type NamedList, type Note, type Deadline, type Person, type Plan, type Saved, type Savings, type Subject, type Task } from './db'
+import { after, db, mixIds, type Bill, type Entry, type Goal, type Health, type Limit, type Chore, type HouseBill, type Item, type Money, type NamedList, type Note, type Deadline, type Person, type Plan, type Saved, type Savings, type Subject, type Task } from './db'
+import { formatLength, glasses, mealName } from './health'
 import { GROCERIES, THINGS } from './home'
 import { categoryName, formatAmount, isSavings } from './money'
 import { MOODS } from './moods'
@@ -13,7 +14,7 @@ const APP = 'life-companion'
 const VERSION = 1
 
 type Rows = {
-  tasks: Task[]; plans: Plan[]; subjects: Subject[]; deadlines: Deadline[]; notes: Note[]; entries: Entry[]; goals: Goal[]; people: Person[]; ledger: Money[]
+  tasks: Task[]; plans: Plan[]; subjects: Subject[]; deadlines: Deadline[]; notes: Note[]; entries: Entry[]; goals: Goal[]; people: Person[]; health: Health[]; ledger: Money[]
   bills: Bill[]; savings: Savings[]; limits: Limit[]
 }
 /** owner is the account it came from, or null when nobody was signed in. */
@@ -76,9 +77,22 @@ function homeText({ names, items, lists, chores, bills }: SharedHome) {
   return parts && `<p>Your family shares these. They're here to read, and the app can't bring them back from this file.</p>${parts}`
 }
 
+/** One line for each day. Every device counts its own water, so it's added up here. */
+function healthText(rows: Health[]) {
+  const sorted = [...rows].sort(byDay)
+  return [...new Set(sorted.map((row) => row.day))].map((day) => {
+    const all = sorted.filter((row) => row.day === day)
+    const water = all.reduce((sum, row) => (row.kind === 'water' ? sum + (row.amount ?? 0) : sum), 0)
+    return `${fullDay(day)}: ` + [water && glasses(water), ...all.map((row) =>
+      row.kind === 'sleep' ? `slept ${formatLength(row.amount ?? 0)}${row.start && row.end ? ` (${formatTime(row.start)} to ${formatTime(row.end)})` : ''}${row.part ? `, felt ${safe(row.part)}` : ''}`
+        : row.kind === 'meal' ? `${mealName(row.part).toLowerCase()}: ${safe(row.title)}`
+          : row.kind === 'workout' ? `${safe(row.title)} for ${formatLength(row.amount ?? 0)}${row.note ? `, ${safe(row.note)}` : ''}` : '')].filter(Boolean).join('. ')
+  })
+}
+
 /** The backup as a page to read, newest first, with the entries themselves at the end for restoring. */
 export function toPage(backup: Backup, name: string, home: SharedHome | null = null) {
-  const { tasks, plans, subjects, deadlines, notes, entries, goals, people, ledger, bills, savings, limits } = backup.rows
+  const { tasks, plans, subjects, deadlines, notes, entries, goals, people, health, ledger, bills, savings, limits } = backup.rows
   const taskText = (t: Task) =>
     [safe(t.title), t.doneOn ? `done ${fullDay(t.doneOn)}` : t.day && `for ${fullDay(t.day)}`, t.repeat && repeatText(t.repeat).toLowerCase()].filter(Boolean).join(', ')
   const deadlineText = (d: Deadline) => `${safe(d.title)}, due ${fullDay(d.day)}${d.doneOn ? ', done' : ''}`
@@ -97,6 +111,7 @@ export function toPage(backup: Backup, name: string, home: SharedHome | null = n
       `${safe(p.title)}, ${p.repeat ? `${repeatText(p.repeat).toLowerCase()} from ` : ''}${fullDay(p.day)}, ${formatTime(p.start)} to ${formatTime(p.end)}`))),
     section('People', list([...people].sort((a, b) => a.title.localeCompare(b.title)).map((p) =>
       [safe(p.title), p.birthday && `birthday ${yearlyDay(p.birthday)}`, ...p.dates.map((d) => `${safe(d.title)} ${yearlyDay(d.day)}`), p.replySince && !p.repliedOn && `waiting for a reply${p.replyNote ? ` about ${safe(p.replyNote)}` : ''}`].filter(Boolean).join(', ')))),
+    section('Health', list(healthText(health))),
     section('Money', list([...ledger].sort(byDay).map((m) =>
       `${fullDay(m.day)}: ${isSavings(m) ? (m.kind === 'in' ? 'took out' : 'saved') : m.kind === 'in' ? 'received' : 'spent'} ${formatAmount(m.amount)}, ${categoryName(m.kind, m.category)}${m.note ? `, ${safe(m.note)}` : ''}`))),
     section('Bills', list([...bills].sort(byDay).map((b) =>
@@ -165,6 +180,7 @@ const SHAPES: Record<TableName, Record<string, Check>> = {
   entries: { day, mood: (v) => v === null || MOODS.some((m) => m.id === v), text },
   goals: { title: text, finishBy: maybe(day), doneOn: maybe(day) },
   people: { title: text, birthday: maybe(monthDay), dates: listOf(shaped({ title: text, day: monthDay })), replySince: maybe(day), replyNote: text, repliedOn: maybe(day) },
+  health: { kind: (v) => v === 'water' || v === 'sleep' || v === 'meal' || v === 'workout', day, title: text, part: text, amount: maybe((v) => Number.isInteger(v) && (v as number) >= 0), start: maybe(clock), end: maybe(clock), note: text },
   ledger: { kind: (v) => v === 'in' || v === 'out', amount: money, category: text, note: text, day, forId: maybe(id) },
   bills: { title: text, amount: money, day, repeat: maybe(repeat), doneOn: maybe(day) },
   savings: { title: text, target: money, finishBy: maybe(day), doneOn: maybe(day) },

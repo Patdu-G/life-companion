@@ -2,6 +2,7 @@ import { useLayoutEffect, type ReactNode } from 'react'
 import { useNow } from '../lib/dates'
 import { HILLS } from '../lib/hills'
 import { paintTopBar, usePreferences } from '../lib/preferences'
+import { Lake } from './Lake'
 import { usePageTitle } from './ui'
 
 const CLOUD = 'M8 40q4-16 20-13 8-15 24-7 18-3 18 12 13 0 12 12H4q-8 0 4-4z'
@@ -14,7 +15,7 @@ function sunPlace(now: Date, night: boolean) {
 }
 
 /** The painting itself. It sits at the bottom of whatever holds it, so longer words get more sky. */
-export function Hills({ sun = true }: { sun?: boolean }) {
+export function Hills({ sun = true, lake }: { sun?: boolean; lake?: number }) {
   const night = usePreferences().shownMode === 'dark'
   const place = sunPlace(useNow(), night)
   return (
@@ -37,7 +38,8 @@ export function Hills({ sun = true }: { sun?: boolean }) {
         <svg viewBox="0 0 88 42" className="cloud absolute top-[128px] left-[50%] w-[88px] fill-(--sun) opacity-(--cloud)"><path d={CLOUD} /></svg>
         <svg viewBox="0 0 88 42" className="cloud cloud-slow absolute top-[140px] left-[5%] w-[62px] fill-(--sun) opacity-(--cloud)"><path d={CLOUD} /></svg>
         <svg viewBox="0 0 390 318" preserveAspectRatio="none" className="absolute inset-0 size-full">
-          {HILLS.map((d, i) => <path key={d} d={d} className="hill" style={{ fill: `var(--h${i + 1})`, animationDelay: `${i * 90}ms` }} />)}
+          {HILLS.slice(0, lake === undefined ? 3 : 2).map((d, i) => <path key={d} d={d} className="hill" style={{ fill: `var(--h${i + 1})`, animationDelay: `${i * 90}ms` }} />)}
+          {lake !== undefined && <Lake full={lake} />}
           <path d="M0 306C80 288 150 312 230 306S340 290 390 300V320H0Z" className="fill-page" />
         </svg>
       </div>
@@ -71,13 +73,14 @@ function useSkyBar() {
 /**
  * The top of a main screen: hills in the color of that part of the app.
  * `big` is the one answer people open the screen for. Without it the title is the big thing.
+ * `lake` fills the valley with water, from 0 to 1.
  */
-export function SkyHeader({ title, big, text }: { title: string; big?: string; text?: ReactNode }) {
+export function SkyHeader({ title, big, text, lake }: { title: string; big?: string; text?: ReactNode; lake?: number }) {
   usePageTitle(title)
   useSkyBar()
   return (
     <header className={`${BLEED} min-h-[318px] pb-[180px]`}>
-      <Hills />
+      <Hills lake={lake} />
       <h1 className={big ? 'text-row font-bold' : 'text-display tracking-tight'}>{title}</h1>
       {big && <Big>{big}</Big>}
       {text && <p className={`max-w-[15rem] text-[1.1875rem] leading-snug font-bold wrap-anywhere text-balance ${big ? 'mt-2' : 'mt-1'}`}>{text}</p>}

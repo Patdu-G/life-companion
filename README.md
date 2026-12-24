@@ -26,6 +26,7 @@ I made it for my family. It had to be simple enough for people who aren't into t
 - **School:** subjects with weekly class times, notes and deadlines.
 - **Journal:** one entry a day with a mood. The month is drawn as hills, taller on better days, and a graph shows moods over time.
 - **Goals:** steps that can be sent to a day as tasks.
+- **Health:** water with one tap, sleep, meals and workouts, with goals for those who want them. A lake between the hills fills with every glass. Look back at weekly averages, and at sleep next to moods. Private to you.
 - **People:** birthdays and other yearly days, mentioned from a week before, and replies you owe someone. Private to you, and no birth year is asked.
 - **Home:** chores, groceries, things to buy and lists the family names, all shared. A chore with your name also shows in your Today. People join with a code, and only Home is shared.
 - **Money:** type in what you spend and what comes in, and see what's left. Set monthly limits, save up for things and keep track of bills. Private to you, even from family.
@@ -77,6 +78,7 @@ npm run check   # walks through the app in Chrome, which has to be installed
 | `src/lib/repeats.ts` | Working out when something repeats |
 | `src/lib/backup.ts` | Making and restoring the backup file |
 | `src/lib/home.ts`, `src/lib/chores.ts` | The family's shared lists and chores |
+| `src/lib/health.ts` | Water, sleep, meals, workouts and their goals |
 | `src/lib/people.ts` | Birthdays, yearly days and replies |
 | `src/lib/money.ts` | Amounts, what's left, limits, savings and bills |
 | `src/lib/search.ts` | Finding words in every area |

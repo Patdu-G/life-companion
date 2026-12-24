@@ -85,3 +85,12 @@ test('birthdays come in the morning a week before, the day before and on the day
   expect(say({ yearly }, at('20:00'))).toEqual([])
   expect(say({ yearly: [{ title: "New year's", day: '01-01' }] }, at('07:00', '2026-12-31'))).toEqual([['Coming up', "Tomorrow: New year's"]])
 })
+
+test('the evening one can mention health goals, without numbers', () => {
+  const evening = at('20:00')
+  expect(say({ health: { water: [], sleep: ['2026-12-22'] } }, evening)).toEqual([['Before the day ends', 'Health goals not reached yet: water and sleep']])
+  expect(say({ health: { water: ['2026-12-23'], sleep: null }, todo: [on('23', 'Dishes')] }, evening)).toEqual([['1 thing still open', 'Today: Dishes']])
+  expect(say({ health: { water: [], sleep: null }, todo: [on('23', 'Dishes')] }, evening)).toEqual([['1 thing still open', 'Today: Dishes\nHealth goals not reached yet: water']])
+  for (const health of [null, undefined, { water: null, sleep: null }, { water: ['2026-12-23'], sleep: ['2026-12-23'] }]) expect(say({ health }, evening)).toEqual([])
+  expect(say({ health: { water: [], sleep: [] } }, at('07:00'))).toEqual([])
+})

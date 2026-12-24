@@ -73,6 +73,23 @@ export type Person = Saved & {
   repliedOn: string | null
 }
 
+/** One thing logged in Health. What the fields mean depends on the kind (see health.ts). */
+export type Health = Saved & {
+  kind: 'water' | 'sleep' | 'meal' | 'workout'
+  day: string
+  /** What was eaten, or what kind of workout. */
+  title: string
+  /** Which meal, or how the sleep felt. */
+  part: string
+  /** Glasses, or minutes of sleep or of a workout. */
+  amount: number | null
+  /** When someone fell asleep and woke up, if they know. */
+  start: string | null
+  end: string | null
+  /** A note, or for water the device that counted it. */
+  note: string
+}
+
 /** Money that came in or was spent, in whole centavos. */
 export type Money = Saved & { kind: 'in' | 'out'; amount: number; category: string; note: string; day: string; forId?: string | null }
 
@@ -123,6 +140,7 @@ export const db = new Dexie(databaseName) as Dexie & {
   entries: EntityTable<Entry, 'id'>
   goals: EntityTable<Goal, 'id'>
   people: EntityTable<Person, 'id'>
+  health: EntityTable<Health, 'id'>
   ledger: EntityTable<Money, 'id'>
   bills: EntityTable<Bill, 'id'>
   housebills: EntityTable<HouseBill, 'id'>
@@ -152,6 +170,7 @@ db.version(9).stores({ lists: 'id' }).upgrade(readAgain('items'))
 db.version(10).stores({ ledger: 'id, day' })
 db.version(11).stores({ bills: 'id', housebills: 'id', savings: 'id', limits: 'id' }).upgrade(readAgain('ledger'))
 db.version(12).stores({ people: 'id' })
+db.version(13).stores({ health: 'id, day' })
 
 /** crypto.randomUUID is missing on plain http pages, such as when testing over Wi-Fi. */
 export function newId() {

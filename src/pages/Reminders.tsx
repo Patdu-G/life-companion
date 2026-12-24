@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import { SwitchRow } from '../components/SwitchRow'
 import { useToast } from '../components/Toast'
 import { Button, ButtonLink, Card, ErrorText, Field, PageHeader, Select } from '../components/ui'
 import { useAccount } from '../lib/account'
+import { usePreferences } from '../lib/preferences'
 import { FIRST_CHOICES, isOnHere, readReminders, saveReminders, sendTest, support, turnOffHere, turnOnHere, type Choices } from '../lib/notifications'
 
 const OFFLINE = "Can't reach your account right now. Check your internet and try again."
@@ -67,6 +69,9 @@ function ThisDevice({ user }: { user: string }) {
 
 function Chosen({ user, onOff }: { user: string; onOff: () => void }) {
   const toast = useToast()
+  const { hidden, healthGoals } = usePreferences().preferences
+  // Workouts count for a week, so the evening has nothing to say about them.
+  const health = !hidden.includes('health') && (healthGoals.water !== null || healthGoals.sleep !== null)
   const [choices, setChoices] = useState<Choices>()
   const [error, setError] = useState<string>()
   const [testing, setTesting] = useState(false)
@@ -106,6 +111,11 @@ function Chosen({ user, onOff }: { user: string; onOff: () => void }) {
               <Daily id="morning" title="Morning summary" note="What's due today, what's late, and deadlines and bills 3 days and 1 day ahead. Nothing arrives when there's nothing to say." value={choices.morning} first="07:00" onChange={(morning) => update({ morning })} />
               <Daily id="evening" title="Evening check" note="Only when something is still open." value={choices.evening} first="20:00" onChange={(evening) => update({ evening })} />
               <Daily id="journal" title="Journal" note="A nudge to write, skipped if you already did that day." value={choices.journal} first="21:00" onChange={(journal) => update({ journal })} />
+              {health && (
+                <div className="border-b border-line pb-4">
+                  <SwitchRow title="Health goals" note={choices.evening ? "A line in the evening check when a water or sleep goal isn't reached. It never shows the numbers." : 'Turn on the evening check first. This adds a line to it.'} on={choices.health} onToggle={() => update({ health: !choices.health })} />
+                </div>
+              )}
               <Select id="before" label="Before classes and plans" value={choices.before_start ?? ''} onChange={(e) => update({ before_start: Number(e.target.value) || null })}>
                 <option value="">Off</option>
                 <option value="10">10 minutes before</option>

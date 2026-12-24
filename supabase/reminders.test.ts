@@ -69,7 +69,7 @@ beforeEach(async () => {
   sent = []
   answer = 201
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  await account.pg.exec('truncate reminders, pushes, reminded, push_keys, tasks, plans, subjects, deadlines, entries, bills, people, preferences, families, members, chores, housebills cascade')
+  await account.pg.exec('truncate reminders, pushes, reminded, push_keys, tasks, plans, subjects, deadlines, entries, bills, people, health, preferences, families, members, chores, housebills cascade')
   // Only the clock the function reads. The database keeps the real one, so its dates are moved below.
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(`${TODAY}T07:00:00+08:00`))
@@ -143,6 +143,26 @@ test('birthdays are sent, and hidden areas stay quiet', async () => {
   await account.pg.query(`insert into preferences (user_id, theme, mode, tabs, hidden, updated_at) values ($1, 'earthy', 'match', '[]', '["people","school","money","home"]', now())`, [GAB])
   await now()
   expect((await open(sent[0])).body).toBe('Today: Call the bank')
+})
+
+test('health goals are only mentioned to someone who asked, and never with numbers', async () => {
+  await choose(GAB); await addPhone(GAB, 'phone')
+  await account.pg.query(`insert into preferences (user_id, theme, mode, tabs, health_goals, updated_at) values ($1, 'earthy', 'match', '[]', '{"water": 8, "sleep": 480, "workouts": null}', now())`, [GAB])
+  const log = (kind: string, amount: number, more = {}) => row('health', { user_id: GAB, kind, day: TODAY, amount, ...more })
+  // Two devices counted water, and together they reach the goal.
+  await log('water', 5); await log('water', 3); await log('sleep', 431)
+  await row('health', { user_id: MOM, kind: 'sleep', day: TODAY, amount: 600 })
+  vi.setSystemTime(new Date(`${TODAY}T20:00:00+08:00`))
+  await now()
+  expect(sent).toHaveLength(0)
+  await account.as(GAB, 'update reminders set health = true')
+  await now()
+  expect(await open(sent[0])).toMatchObject({ title: 'Before the day ends', body: 'Health goals not reached yet: sleep', url: '/health' })
+  await account.pg.exec('truncate reminded')
+  sent = []
+  await account.pg.exec(`update preferences set hidden = '["health"]'`)
+  await now()
+  expect(sent).toHaveLength(0)
 })
 
 test('two runs at the same moment still send once', async () => {

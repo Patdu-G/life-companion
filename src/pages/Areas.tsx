@@ -9,6 +9,7 @@ const WHEN_OFF: Record<ModuleId, string> = {
   school: 'classes and deadlines leave Today and Calendar too.',
   journal: 'the mood question leaves Today too.',
   goals: 'steps you sent to Today stay there as tasks.',
+  health: 'its card leaves Today too.',
   people: 'birthdays and replies leave Today and Calendar too.',
   home: 'chores leave your Today too. Your family still sees everything.',
   money: 'bills leave Today too.',

@@ -52,7 +52,7 @@ export function Search() {
       <form role="search" onSubmit={(event) => { event.preventDefault(); (document.activeElement as HTMLElement | null)?.blur() }}>
         <Field id="words" type="search" label="Find a word" value={typed} onChange={(e) => change(e.target.value)} maxLength={100} autoComplete="off" autoCapitalize="none" enterKeyHint="search" autoFocus={isNew} />
         <p role="status" className="mt-3 text-muted wrap-anywhere">
-          {!words.length ? 'Look through your tasks, plans, school, journal, goals, people, money and Home. Type at least two letters.'
+          {!words.length ? 'Look through your tasks, plans, school, journal, goals, people, health, money and Home. Type at least two letters.'
             : !groups ? ''
             : count ? `${count} found`
             : `Nothing found for "${asked.trim()}". Try fewer words, or only part of one.`}

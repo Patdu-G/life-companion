@@ -14,6 +14,10 @@ import { Goals } from './pages/Goals'
 import { BillForm } from './pages/BillForm'
 import { ChoreForm } from './pages/ChoreForm'
 import { FamilyPage } from './pages/Family'
+import { Health } from './pages/Health'
+import { HealthBack } from './pages/HealthBack'
+import { MealForm, SleepForm, WorkoutForm } from './pages/HealthForms'
+import { HealthGoals } from './pages/HealthGoals'
 import { Home } from './pages/Home'
 import { HomeItem } from './pages/HomeItem'
 import { HomeList } from './pages/HomeList'
@@ -80,6 +84,14 @@ function Screens() {
         <Route path="goals/new" element={<GoalForm />} />
         <Route path="goals/:id" element={<GoalPage />} />
         <Route path="goals/:id/edit" element={<GoalForm />} />
+        <Route path="health" element={<Health />} />
+        <Route path="health/back" element={<HealthBack />} />
+        <Route path="health/goals" element={<HealthGoals />} />
+        <Route path="health/sleep" element={<SleepForm />} />
+        <Route path="health/meals/new" element={<MealForm />} />
+        <Route path="health/meals/:id" element={<MealForm />} />
+        <Route path="health/workouts/new" element={<WorkoutForm />} />
+        <Route path="health/workouts/:id" element={<WorkoutForm />} />
         <Route path="people" element={<People />} />
         <Route path="people/new" element={<PersonForm />} />
         <Route path="people/reply" element={<ReplyForm />} />

@@ -46,9 +46,10 @@ async function device(name: string, user = GAB) {
   const chores = await import('./chores')
   const money = await import('./money')
   const people = await import('./people')
+  const health = await import('./health')
   const backup = await import('./backup')
   const server = serverFor(user)
-  return { ...data, backup, home, chores, money, people, readFamily, syncHome: (name: string) => syncFamily(familyFor(user), { id: user, name }), server, hasUnsent, sync: (use = server) => syncEntries(use) }
+  return { ...data, backup, home, chores, money, people, health, readFamily, syncHome: (name: string) => syncFamily(familyFor(user), { id: user, name }), server, hasUnsent, sync: (use = server) => syncEntries(use) }
 }
 
 const DAY = '2026-12-23'
@@ -58,7 +59,7 @@ let laptop: typeof phone
 beforeAll(async () => { account = await startAccount() }, 60_000)
 beforeEach(async () => {
   online = true
-  await account.pg.exec('truncate tasks, plans, subjects, deadlines, notes, entries, goals, people, ledger, bills, savings, limits, families, members, items, chores, lists, housebills, join_tries cascade')
+  await account.pg.exec('truncate tasks, plans, subjects, deadlines, notes, entries, goals, people, health, ledger, bills, savings, limits, families, members, items, chores, lists, housebills, join_tries cascade')
   phone = await device(`phone-${++run}`)
   laptop = await device(`laptop-${run}`)
 })
@@ -608,4 +609,30 @@ test('people reach your other devices, and nobody else, even family', async () =
   const moms = await device(`moms-people-${run}`, MOM)
   await moms.sync()
   expect(await moms.db.people.count()).toBe(0)
+})
+
+test('water added on two devices without internet is all counted, and one night is kept', async () => {
+  await phone.health.changeWater(DAY, 1)
+  await both()
+  online = false
+  for (let i = 0; i < 2; i++) await phone.health.changeWater(DAY, 1)
+  for (let i = 0; i < 3; i++) await laptop.health.changeWater(DAY, 1)
+  await phone.health.saveSleep(DAY, { start: '23:00', end: '06:00', amount: 420, part: '' })
+  await later()
+  await laptop.health.saveSleep(DAY, { start: '22:30', end: '06:00', amount: 450, part: 'good' })
+  await phone.health.addHealth({ kind: 'meal', day: DAY, part: 'lunch', title: 'Adobo' })
+  await laptop.health.addHealth({ kind: 'workout', day: DAY, title: 'Walk', amount: 30 })
+  online = true
+  await both()
+  for (const device of [phone, laptop]) {
+    const day = await device.health.healthOn(DAY)
+    expect([day.water, day.sleep?.amount, day.meals.length, day.workouts.length]).toEqual([6, 450, 1, 1])
+  }
+  // Deleting the night takes both copies away, so the older one doesn't come back.
+  await phone.health.deleteSleep(DAY)
+  await both()
+  expect((await laptop.health.healthOn(DAY)).sleep).toBeNull()
+  const moms = await device(`moms-health-${run}`, MOM)
+  await moms.sync()
+  expect(await moms.db.health.count()).toBe(0)
 })

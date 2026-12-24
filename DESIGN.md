@@ -4,11 +4,12 @@ Designed in Figma first, then built.
 
 - **Mood:** calm, warm, cozy, easy for people who are not into tech. Bold and specific to the app: sun, hills and a road, not plain cards.
 - **Themes:** "Sun and hills" (default, id `earthy`) and "Neutral wood" (the quiet choice, one palette everywhere), each light and dark. Tokens live in `src/index.css`; use the Tailwind names (`bg-page`, `bg-surface`, `text-ink`, `text-muted`, `bg-accent`, `border-control`...), never hex values in components.
-- **A color for each part:** Today orange, Calendar teal, Journal pink, School blue, Goals violet, People spring green, Home gold, Money green. `data-area` on `<html>` sets it per screen, and on a single tag or row it colors just that. Color is never the only sign: tags and rows also have a name or icon.
+- **A color for each part:** Today orange, Calendar teal, Journal pink, School blue, Goals violet, Health plum, People spring green, Home gold, Money green. `data-area` on `<html>` sets it per screen, and on a single tag or row it colors just that. Color is never the only sign: tags and rows also have a name or icon.
 - **Sky:** every main screen opens with `SkyHeader`: one big fact, sun, clouds and hills. The sun follows the time of day; dark mode has a moon and stars. Forms and settings have no sky.
 - **Today is a road:** `Road` puts plans, tasks, chores and bills in one line, with the sun at the time now and a flag at the end. It winds and widens softly; no straight pieces or kinks. A tick stays where it is until the screen is opened again.
 - **Moods are hills:** taller and sunnier is better. A day without a mood is low mist, never shown as a failure. The graph uses one line, with dots across missing days, and has a table for screen readers.
-- **Movement:** drifting clouds, rising hills, a small burst for a tick. All of it is off when the device asks for less motion.
+- **Health has a lake:** the valley between the hills fills with every glass of water, and is full at the goal. A night is a strip from dusk to morning with the sleep on it.
+- **Movement:** drifting clouds, waves, rising hills, a small burst for a tick. All of it is off when the device asks for less motion.
 - **Big text:** at 200% on a 320px screen nothing is cut off; amounts and dates move under the title.
 - **Color on fills:** text and icons on `accent` or `support` use `surface`.
 - **Type:** Manrope, bundled with the app so it works offline. Sizes: `display`, `heading`, `row`, `body`, `caption`, `tab`, all in rem.

@@ -6,8 +6,8 @@ import { check } from './sync'
 // What the reminders say is in reminders.ts, and supabase/functions/remind sends them.
 
 /** Times are 'HH:MM', and null means off. */
-export type Choices = { morning: string | null; evening: string | null; before_start: number | null; journal: string | null }
-export const FIRST_CHOICES: Choices = { morning: '07:00', evening: '20:00', before_start: 30, journal: null }
+export type Choices = { morning: string | null; evening: string | null; before_start: number | null; journal: string | null; health: boolean }
+export const FIRST_CHOICES: Choices = { morning: '07:00', evening: '20:00', before_start: 30, journal: null, health: false }
 
 /** Who gets the reminders on this device, because family members may share one. */
 const OWNER = 'life-companion:reminders'
@@ -32,8 +32,8 @@ export async function isOnHere(user: string) {
 export async function readReminders(user: string): Promise<Choices | null> {
   return check(await supabase!.from('reminders').select('*').eq('user_id', user).limit(1)).at(0) ?? null
 }
-export async function saveReminders(user: string, { morning, evening, before_start, journal }: Choices) {
-  check(await supabase!.from('reminders').upsert({ user_id: user, morning, evening, before_start, journal, timezone: timezone() }).select())
+export async function saveReminders(user: string, { morning, evening, before_start, journal, health }: Choices) {
+  check(await supabase!.from('reminders').upsert({ user_id: user, morning, evening, before_start, journal, health, timezone: timezone() }).select())
 }
 
 async function saveDevice(user: string, device: PushSubscription, test = false) {
