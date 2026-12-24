@@ -1,15 +1,17 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { MoneyRow } from '../components/MoneyRow'
 import { useToast } from '../components/Toast'
 import { Button, ButtonLink, Card, Field, Meter, PageHeader } from '../components/ui'
+import { backTo } from '../lib/back'
 import { dayOf, finishText, formatFullDay, useNow } from '../lib/dates'
 import { amountError, buyWithSavings, formatAmount, moneyNow, moveSavings, readAmount, savingsGoals, type SavingsWithMoney } from '../lib/money'
 
 export function SavingsPage() {
   const { id } = useParams()
   const today = dayOf(useNow())
+  const from: string = useLocation().state?.from ?? '/money'
   const goal = useLiveQuery(async () => (await savingsGoals()).find((g) => g.id === id) ?? null, [id])
   const now = useLiveQuery(() => moneyNow(today), [today])
   if (goal === null) return <Navigate to="/money" replace />
@@ -17,7 +19,7 @@ export function SavingsPage() {
   const { saved, target, doneOn, moves } = goal
   return (
     <>
-      <PageHeader title={goal.title} back={{ to: '/money', label: 'Money' }} />
+      <PageHeader title={goal.title} back={backTo(from)} />
       <Card>
         {doneOn ? (
           <p className="text-row">Bought on {formatFullDay(doneOn, today)}. Well done.</p>
@@ -39,7 +41,7 @@ export function SavingsPage() {
           <ul>{moves.map((row) => <MoneyRow key={row.id} row={row} inGoal from={`/money/savings/${goal.id}`} title={`${row.kind === 'out' ? 'Put in' : 'Taken out'}, ${formatFullDay(row.day, today)}`} />)}</ul>
         </Card>
       )}
-      <ButtonLink to={`/money/savings/${goal.id}/edit`} look="quiet">Change or delete this goal</ButtonLink>
+      <ButtonLink to={`/money/savings/${goal.id}/edit`} state={{ from }} look="quiet">Change or delete this goal</ButtonLink>
     </>
   )
 }

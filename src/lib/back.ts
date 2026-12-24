@@ -9,6 +9,8 @@ const PLACES = [
   ['/money', 'Money'],
   ['/goals/', 'Goal'],
   ['/goals', 'Goals'],
+  ['/search', 'Search'],
+  ['/more', 'More'],
 ] as const
 
 /** Names the back link after the screen the person came from. */

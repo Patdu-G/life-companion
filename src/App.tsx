@@ -31,6 +31,7 @@ import { Reminders } from './pages/Reminders'
 import { SavingsForm } from './pages/SavingsForm'
 import { SavingsPage } from './pages/SavingsPage'
 import { School } from './pages/School'
+import { Search } from './pages/Search'
 import { Settings } from './pages/Settings'
 import { SubjectForm } from './pages/SubjectForm'
 import { SubjectPage } from './pages/SubjectPage'
@@ -94,6 +95,7 @@ function Screens() {
         <Route path="money/savings/:id" element={<SavingsPage />} />
         <Route path="money/savings/:id/edit" element={<SavingsForm />} />
         <Route path="money/:id" element={<MoneyForm />} />
+        <Route path="search" element={<Search />} />
         <Route path="more" element={<More />} />
         <Route path="settings" element={<Settings />} />
         <Route path="settings/appearance" element={<Appearance />} />

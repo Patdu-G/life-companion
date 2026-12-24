@@ -28,6 +28,7 @@ I made it for my family. It had to be simple enough for people who aren't into t
 - **Money:** type in what you spend and what comes in, and see what's left. Set monthly limits, save up for things and keep track of bills. Private to you, even from family.
 - **Household bills:** shared in Home, with who paid. Paying one comes off only that person's money.
 - **Repeats:** tasks and plans can come back every day, week or month. Missed ones don't pile up.
+- **Search:** one word looks through everything, from tasks to journal entries, right on the device. Going back from a result returns to the same place in the list.
 - **Reminders:** a morning summary, an evening one only if something is still open, and a notice before classes and plans. They arrive even when the app is closed, and never show amounts or journal entries.
 - **Backup:** one file with everything, which opens as a page to read and can bring entries back. Shared Home lists are in it to read only.
 - **Fits the person:** a colorful and a quiet theme in light and dark, a choice of tabs, and one first question ("Are you studying?") that sets up the app.

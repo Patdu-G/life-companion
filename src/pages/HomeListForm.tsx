@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useToast } from '../components/Toast'
 import { Button, ButtonLink, Field, PageHeader } from '../components/ui'
 import { db, type NamedList } from '../lib/db'
@@ -9,12 +9,13 @@ import { addList, changeList, namedLists } from '../lib/home'
 
 export function HomeListForm() {
   const { id } = useParams()
+  const from: string | undefined = useLocation().state?.from
   const family = useFamily()
   const list = useLiveQuery(async () => (id ? (await db.lists.get(id)) ?? null : null), [id])
   if (family === null || (id && list === null)) return <Navigate to="/home" replace />
   return (
     <>
-      <PageHeader title={id ? 'List details' : 'Make a list'} back={id ? { to: `/home/lists/${id}`, label: 'List' } : { to: '/home', label: 'Home' }} />
+      <PageHeader title={id ? 'List details' : 'Make a list'} back={id ? { to: `/home/lists/${id}`, label: 'List', from } : { to: '/home', label: 'Home' }} />
       {family && list !== undefined && <Form key={id} list={list ?? undefined} />}
     </>
   )
@@ -22,6 +23,7 @@ export function HomeListForm() {
 
 function Form({ list }: { list?: NamedList }) {
   const navigate = useNavigate()
+  const from: string = useLocation().state?.from ?? '/home'
   const toast = useToast()
   const me = useMe()
   const [title, setTitle] = useState(list?.title ?? '')
@@ -39,7 +41,7 @@ function Form({ list }: { list?: NamedList }) {
     }
     try {
       if (list) await changeList(list.id, { title: name })
-      navigate(`/home/lists/${list?.id ?? (await addList(name, me))}`, { replace: true })
+      navigate(`/home/lists/${list?.id ?? (await addList(name, me))}`, { replace: true, state: { from } })
     } catch {
       setError("That didn't save. Please try again.")
     }

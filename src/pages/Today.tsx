@@ -42,7 +42,13 @@ export function Today() {
   return (
     <>
       <Sky className="min-h-[318px] pb-[165px]">
-        <p className="text-row font-bold">{formatDay(today)}</p>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <p className="text-row font-bold">{formatDay(today)}</p>
+          <Link to="/search" state={{ from: '/' }} className="flex min-h-11 items-center gap-2 rounded-control bg-surface px-3.5 text-caption font-bold text-ink hover:underline lg:hidden">
+            <Icon name="search" className="size-5" />
+            Search
+          </Link>
+        </div>
         <h1 className="mt-1 max-w-[17rem] text-display tracking-tight wrap-anywhere">{greeting(now.getHours())}{name && `, ${name}`}</h1>
       </Sky>
 

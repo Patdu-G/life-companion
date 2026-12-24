@@ -9,6 +9,7 @@ import { Icon, type IconName } from './Icon'
 type Destination = { path: string; name: string; icon: IconName }
 
 const TODAY: Destination = { path: '/', name: 'Today', icon: 'today' }
+const SEARCH: Destination = { path: '/search', name: 'Search', icon: 'search' }
 const MORE: Destination = { path: '/more', name: 'More', icon: 'more' }
 const SETTINGS: Destination = { path: '/settings', name: 'Settings', icon: 'settings' }
 
@@ -20,6 +21,7 @@ function NavLinks({ items, activePath, className }: { items: Destination[]; acti
     <Link
       key={item.path}
       to={item.path}
+      state={item === SEARCH ? { from: '/' } : undefined}
       aria-current={item.path === activePath ? 'page' : undefined}
       className={`rounded-control text-muted transition-colors hover:text-ink aria-[current=page]:bg-accent aria-[current=page]:text-surface ${className}`}
     >
@@ -65,7 +67,7 @@ export function Shell() {
   const bar = [TODAY, ...MODULES.filter((m) => tabs.includes(m.id)), MORE]
   // A module that isn't in the bar was opened from More, so More stays highlighted.
   const activeTab = bar.find((item) => isInside(pathname, item.path)) ?? MORE
-  const sidebar = [TODAY, ...MODULES, SETTINGS]
+  const sidebar = [TODAY, SEARCH, ...MODULES, SETTINGS]
 
   return (
     <div className="lg:pl-60">

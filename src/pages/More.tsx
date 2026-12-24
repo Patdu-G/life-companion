@@ -18,6 +18,7 @@ export function More() {
         </Card>
       )}
       <Card>
+        <LinkRow to="/search" from="/more" icon="search" title="Search" note="Find anything you've written" />
         <LinkRow to="/settings" icon="settings" title="Settings" note="Look and tabs" />
       </Card>
     </>

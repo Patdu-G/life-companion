@@ -1,25 +1,28 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useToast } from '../components/Toast'
 import { Button, ErrorText, Field, PageHeader, TextArea } from '../components/ui'
+import { backTo } from '../lib/back'
 import { addNote, changeNote, db, type Note } from '../lib/db'
 import { useDraft } from '../lib/draft'
 
 export function NoteForm() {
   const { id, subjectId } = useParams()
   const note = useLiveQuery(async () => (id ? ((await db.notes.get(id)) ?? null) : undefined), [id])
+  const asked: string | undefined = useLocation().state?.from
   if (id && note === null) return <Navigate to="/school" replace />
   const subject = subjectId ?? note?.subjectId
+  const from = asked ?? (subject ? `/school/subjects/${subject}` : '/school')
   return (
     <>
-      <PageHeader title={id ? 'Note' : 'Write a note'} back={{ to: subject ? `/school/subjects/${subject}` : '/school', label: 'Subject' }} />
-      {subject && <Form key={id} note={note ?? undefined} subjectId={subject} />}
+      <PageHeader title={id ? 'Note' : 'Write a note'} back={backTo(from)} />
+      {subject && <Form key={id} note={note ?? undefined} subjectId={subject} from={from} />}
     </>
   )
 }
 
-function Form({ note, subjectId }: { note?: Note; subjectId: string }) {
+function Form({ note, subjectId, from }: { note?: Note; subjectId: string; from: string }) {
   const navigate = useNavigate()
   const toast = useToast()
   const draft = useDraft(`note:${note?.id ?? `new-${subjectId}`}`, { title: note?.title ?? '', text: note?.text ?? '', startedFrom: note?.text ?? '' })
@@ -27,7 +30,7 @@ function Form({ note, subjectId }: { note?: Note; subjectId: string }) {
   const [errors, setErrors] = useState<{ text?: string; save?: string }>({})
   const leave = () => {
     draft.clear()
-    navigate(`/school/subjects/${subjectId}`, { replace: true })
+    navigate(from, { replace: true })
   }
 
   const save = async (event: FormEvent) => {

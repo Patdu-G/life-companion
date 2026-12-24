@@ -9,12 +9,12 @@ export function usePageTitle(title?: string) {
   }, [title])
 }
 
-export function PageHeader({ title, back }: { title: string; back?: { to: string; label: string } }) {
+export function PageHeader({ title, back }: { title: string; back?: { to: string; label: string; from?: string } }) {
   usePageTitle(title)
   return (
     <header>
       {back && (
-        <Link to={back.to} className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 rounded-control pr-3 text-row font-bold text-accent">
+        <Link to={back.to} state={back.from ? { from: back.from } : undefined} className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 rounded-control pr-3 text-row font-bold text-accent">
           <Icon name="back" className="size-5" />
           {back.label}
         </Link>
@@ -144,7 +144,7 @@ export function StepLink({ to, label, back = false }: { to: string; label: strin
   )
 }
 
-export function LinkRow({ to, from, icon, title, note, area, mood, oneLine = false }: { to: string; from?: string; icon: IconName; title: string; note: string; area?: ModuleId; mood?: number | null; oneLine?: boolean }) {
+export function LinkRow({ to, from, icon, title, note, area, mood, oneLine = false }: { to: string; from?: string; icon: IconName; title: ReactNode; note: ReactNode; area?: ModuleId; mood?: number | null; oneLine?: boolean }) {
   return (
     <Link to={to} state={from ? { from } : undefined} className="group flex min-h-16 items-center gap-[12px] border-b border-line py-2.5">
       <span

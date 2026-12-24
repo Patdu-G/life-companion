@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useToast } from '../components/Toast'
 import { Button, ButtonLink, ErrorText, Field, PageHeader } from '../components/ui'
 import { dayOf, readDay, useNow } from '../lib/dates'
@@ -8,11 +8,12 @@ import { addSavings, amountError, changeSavings, deleteSavings, formatAmount, re
 
 export function SavingsForm() {
   const { id } = useParams()
+  const from: string | undefined = useLocation().state?.from
   const goal = useLiveQuery(async () => (id ? (await savingsGoals()).find((g) => g.id === id) ?? null : null), [id])
   if (id && goal === null) return <Navigate to="/money" replace />
   return (
     <>
-      <PageHeader title={id ? 'Change this goal' : 'Add a savings goal'} back={id ? { to: `/money/savings/${id}`, label: 'Savings goal' } : { to: '/money', label: 'Money' }} />
+      <PageHeader title={id ? 'Change this goal' : 'Add a savings goal'} back={id ? { to: `/money/savings/${id}`, label: 'Savings goal', from } : { to: '/money', label: 'Money' }} />
       {goal !== undefined && <Form key={id} goal={goal ?? undefined} />}
     </>
   )
@@ -21,6 +22,7 @@ export function SavingsForm() {
 function Form({ goal }: { goal?: SavingsWithMoney }) {
   const today = dayOf(useNow())
   const navigate = useNavigate()
+  const from: string = useLocation().state?.from ?? '/money'
   const toast = useToast()
   const [title, setTitle] = useState(goal?.title ?? '')
   const [target, setTarget] = useState(goal ? typedAmount(goal.target) : '')
@@ -44,7 +46,7 @@ function Form({ goal }: { goal?: SavingsWithMoney }) {
     const parts = { title: title.trim(), target: readAmount(target)!, finishBy: finishBy || null }
     try {
       if (goal) await changeSavings(goal.id, parts)
-      navigate(goal ? back : `/money/savings/${await addSavings(parts)}`, { replace: true })
+      navigate(goal ? back : `/money/savings/${await addSavings(parts)}`, { replace: true, state: { from } })
     } catch {
       setErrors({ save: "That didn't save. Please try again." })
     }
