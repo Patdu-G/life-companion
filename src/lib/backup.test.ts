@@ -1,7 +1,10 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, test } from 'vitest'
-import { BackupError, countMissing, makeBackup, readBackup, restoreBackup, toPage } from './backup'
+import { BackupError, countMissing, makeBackup, readBackup, readHome, restoreBackup, toPage } from './backup'
 import { addDeadline, addGoal, addNote, addPlan, addSubject, addTask, changeTask, db, deleteTask, entriesBetween, saveEntry } from './db'
+import { addChore } from './chores'
+import { addItem, addList, changeItem, GROCERIES, listItems } from './home'
+import { addHouseBill } from './money'
 import { TABLES } from './sync'
 
 const DAY = '2026-12-23'
@@ -81,4 +84,21 @@ test('wrong, cut and newer files are refused, and damaged entries are left out',
   }
   const result = readBackup(page.replace('"weekdays":[1,3]', '"weekdays":[1,9]').replace('"start":"12:00"', '"start":"soon"'))
   expect([result.count, result.damaged]).toEqual([6, 2])
+})
+
+test('what the family shares can be read in the file, but is never restored', async () => {
+  expect(await readHome()).toBe(null)
+  await db.state.put({ key: 'family', value: JSON.stringify({ id: 'f', members: [{ id: 'me', name: 'Alex' }, { id: 'sam', name: '<i>Sam</i>' }] }) })
+  await addItem(GROCERIES, 'Rice', '5 kg', 'me')
+  await addItem(GROCERIES, 'Old bread', '', 'me')
+  await changeItem((await listItems(GROCERIES)).find((i) => i.title === 'Old bread')!.id, { deletedAt: new Date().toISOString() })
+  await addItem(await addList('Beach <b>trip</b>', 'me'), NASTY, '', 'me')
+  await addChore({ title: 'Dishes', day: DAY, repeat: null, forId: 'sam', addedBy: 'me' })
+  await addHouseBill({ title: 'Electricity', amount: 215075, day: DAY, repeat: null }, 'me')
+  const page = toPage(await makeBackup(null), 'Alex', await readHome())
+  for (const text of ['<h2>Home</h2>', 'Rice, 5 kg', 'Beach &lt;b&gt;trip', 'Dishes, for Wednesday, December 23, 2026', "&lt;i&gt;Sam&lt;/i&gt;'s chore", 'Electricity, ', '2,150.75']) expect(page).toContain(text)
+  for (const text of ['Old bread', '<img', '<b>', '<i>']) expect(page).not.toContain(text)
+  expect(page.match(/<\/script>/g)).toHaveLength(1)
+  expect(readBackup(page).count).toBe(0)
+  await Promise.all([db.items, db.lists, db.chores, db.housebills, db.state].map((table) => table.clear()))
 })

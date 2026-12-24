@@ -6,8 +6,11 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 let folder = 'dist'
+// Shown in Settings, to tell which version a device is running. Raise the number in package.json with every upload: 1.6.0 shows as 1.6.
+const version = JSON.parse(readFileSync('package.json', 'utf8')).version.replace(/\.0$/, '')
 
 export default defineConfig({
+  define: { __VERSION__: JSON.stringify(version) },
   plugins: [
     { name: 'build-folder', configResolved: (config) => { folder = config.build.outDir } },
     react(),

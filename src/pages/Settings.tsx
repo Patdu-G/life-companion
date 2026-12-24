@@ -31,6 +31,7 @@ export function Settings() {
         {!isInstalled() && <LinkRow to="/settings/install" icon="phone" title="Add to home screen" note="Steps for iPhone and Android" />}
       </Card>
       {account.status === 'signedIn' && <SignOut />}
+      <p className="text-center text-caption text-muted">Version {__VERSION__}</p>
     </>
   )
 }

@@ -14,7 +14,10 @@ type State =
   | { status: 'signedIn'; account: Account }
 
 // Google sends people back with ?error=... when they cancel. Read it before the client tidies the address.
-const cameBackWithError = /[?&#]error=/.test(window.location.search + window.location.hash)
+const cameBack = window.location.search + window.location.hash
+const cameBackWithError = /[?&#]error=/.test(cameBack)
+// New sign-ups are turned off in Supabase, and this Google account has never been used here.
+const refused = /[?&#]error_code=signup_disabled(&|#|$)/.test(cameBack)
 
 export const supabase = url && key ? createClient(url, key, { auth: { flowType: 'pkce' } }) : null
 
@@ -61,7 +64,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       if (data.session) signedIn(toAccount(data.session.user))
       // Without internet an old session can't be renewed yet, but the person is still signed in.
       else if (last && error && isAuthRetryableFetchError(error)) return
-      else if (cameBackWithError || (error && !last)) signedOut("Sign-in didn't finish. Please try again.")
+      else if (cameBackWithError || (error && !last)) signedOut(refused
+        ? "New accounts are closed right now. If you've used this app before, pick the Google account you used then."
+        : "Sign-in didn't finish. Please try again.")
       else signedOut(last ? 'Please sign in again. What you wrote is still on this device.' : undefined)
       if (cameBackWithError) window.history.replaceState(null, '', '/')
     })

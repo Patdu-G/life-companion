@@ -1,10 +1,11 @@
 import type { Table } from 'dexie'
 import { formatDay, formatTime, readDay, WEEKDAYS } from './dates'
-import { after, db, mixIds, type Bill, type Entry, type Goal, type Limit, type Money, type Note, type Deadline, type Plan, type Saved, type Savings, type Subject, type Task } from './db'
+import { after, db, mixIds, type Bill, type Entry, type Goal, type Limit, type Chore, type HouseBill, type Item, type Money, type NamedList, type Note, type Deadline, type Plan, type Saved, type Savings, type Subject, type Task } from './db'
+import { GROCERIES, THINGS } from './home'
 import { categoryName, formatAmount, isSavings } from './money'
 import { MOODS } from './moods'
 import { repeatText } from './repeats'
-import { joinSameDays, TABLES, type TableName } from './sync'
+import { joinSameDays, readFamily, TABLES, type TableName } from './sync'
 
 // A backup is one web page. A person can open it and read it, and the app can restore from
 // the copy of the entries tucked inside it. Phones can share a web page, but not a data file.
@@ -33,6 +34,22 @@ export async function makeBackup(owner: string | null): Promise<Backup> {
   return { app: APP, version: VERSION, savedAt: new Date().toISOString(), owner, rows: rows as Rows }
 }
 
+/** What the family shares, only for reading. It belongs to everyone, so one person's file never puts it back. */
+export type SharedHome = { names: Record<string, string>; items: Item[]; lists: NamedList[]; chores: Chore[]; bills: HouseBill[] }
+
+/** Null when they aren't in a family. */
+export async function readHome(): Promise<SharedHome | null> {
+  const family = await readFamily()
+  if (!family) return null
+  const kept = <T extends Saved>(rows: T[]) => rows.filter((row) => !row.deletedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const [items, lists, chores, bills] = await db.transaction('r', [db.items, db.lists, db.chores, db.housebills], () =>
+    Promise.all([db.items.toArray(), db.lists.toArray(), db.chores.toArray(), db.housebills.toArray()]))
+  return {
+    names: Object.fromEntries(family.members.map((m) => [m.id, m.name])),
+    items: kept(items).filter((item) => item.onList), lists: kept(lists), chores: kept(chores), bills: kept(bills),
+  }
+}
+
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
 const safe = (text: string) => text.replace(/[&<>"]/g, (c) => ESCAPES[c])
 const fullDay = (day: string) => `${formatDay(day)}, ${day.slice(0, 4)}`
@@ -41,8 +58,25 @@ const list = (items: string[]) => (items.length ? `<ul>${items.map((item) => `<l
 const words = (text: string) => (text ? `<p class="words">${safe(text)}</p>` : '')
 const byDay = (a: { day: string | null }, b: { day: string | null }) => (b.day ?? '').localeCompare(a.day ?? '')
 
+function homeText({ names, items, lists, chores, bills }: SharedHome) {
+  const by = (id: string | null) => (id && names[id] ? ` by ${safe(names[id])}` : '')
+  const part = (title: string, rows: string[]) => (rows.length ? `<h3>${title}</h3>${list(rows)}` : '')
+  const on = (id: string) => items.filter((i) => i.list === id).map((i) =>
+    [i.title, i.amount, i.price, i.link, i.tickedBy && 'ticked'].filter((x) => !!x).map((x) => safe(x!)).join(', '))
+  const parts = [
+    part('Groceries', on(GROCERIES)),
+    part('Things to buy', on(THINGS)),
+    ...lists.map((l) => `<h3>${safe(l.title)}</h3>${list(on(l.id)) || '<p>Nothing on this list.</p>'}`),
+    part('Chores', [...chores].sort(byDay).map((c) =>
+      [safe(c.title), c.doneOn ? `done ${fullDay(c.doneOn)}${by(c.doneBy)}` : `for ${fullDay(c.day)}`, c.forId && names[c.forId] && `${safe(names[c.forId])}'s chore`, c.repeat && repeatText(c.repeat).toLowerCase()].filter(Boolean).join(', '))),
+    part('Household bills', [...bills].sort(byDay).map((b) =>
+      `${safe(b.title)}, ${formatAmount(b.amount)}, due ${fullDay(b.day)}${b.doneOn ? `, paid ${fullDay(b.doneOn)}${by(b.doneBy)}` : ''}${b.repeat ? `, ${repeatText(b.repeat).toLowerCase()}` : ''}`)),
+  ].join('')
+  return parts && `<p>Your family shares these. They're here to read, and the app can't bring them back from this file.</p>${parts}`
+}
+
 /** The backup as a page to read, newest first, with the entries themselves at the end for restoring. */
-export function toPage(backup: Backup, name: string) {
+export function toPage(backup: Backup, name: string, home: SharedHome | null = null) {
   const { tasks, plans, subjects, deadlines, notes, entries, goals, ledger, bills, savings, limits } = backup.rows
   const taskText = (t: Task) =>
     [safe(t.title), t.doneOn ? `done ${fullDay(t.doneOn)}` : t.day && `for ${fullDay(t.day)}`, t.repeat && repeatText(t.repeat).toLowerCase()].filter(Boolean).join(', ')
@@ -71,6 +105,7 @@ export function toPage(backup: Backup, name: string) {
       const due = deadlines.filter((d) => d.subjectId === s.id).map(deadlineText)
       return `<h3>${safe(s.title)}</h3>${list(times)}${list(due)}${notes.filter((n) => n.subjectId === s.id).map((n) => `<h4>${safe(n.title || 'Untitled note')}</h4>${words(n.text)}`).join('')}`
     }).join('\n')),
+    section('Home', home ? homeText(home) : ''),
     section('Other deadlines', list(deadlines.filter((d) => !d.subjectId || !subjectIds.has(d.subjectId)).map(deadlineText))),
     section('Other notes', notes.filter((n) => !subjectIds.has(n.subjectId)).map((n) => `<h3>${safe(n.title || 'Untitled note')}</h3>${words(n.text)}`).join('')),
   ].join('')
