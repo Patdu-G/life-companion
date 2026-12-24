@@ -3,7 +3,7 @@ import { ok, start, w } from './browser.mjs'
 import { addSample } from './sample.mjs'
 
 const { end, person } = await start('search')
-const me = await person('alex', { sampleDay: true })
+const me = await person('alex', { sampleDay: true, studying: true })
 await me.go('/home', 'First one here?')
 await me.click('Start a family')
 await me.until('Groceries')
@@ -29,7 +29,7 @@ ok('opens and is ready to type', (await at()) === '/search' && (await me.js(`doc
 await me.shot('empty')
 await me.audit('empty')
 await type('r')
-ok('one letter shows nothing', (await rows()).length === 0 && (await me.has('at least two letters')))
+ok('one letter shows nothing', (await rows()).length === 0 && (await me.sees('at least two letters')))
 const cases = {
   sinigang: '/journal/',
   bank: '/tasks/',
@@ -77,7 +77,7 @@ await me.js(`document.querySelector('main section a').click()`)
 await w(400)
 await me.click('Delete task')
 await w(500)
-ok('deleting a result goes back and it is gone', (await at()) === '/search' && (await rows()).length === 0 && (await me.has('Nothing found for')))
+ok('deleting a result goes back and it is gone', (await at()) === '/search' && (await rows()).length === 0 && (await me.sees('Nothing found for')))
 await me.shot('nothing')
 await me.audit('nothing')
 await me.click('Undo')

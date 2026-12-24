@@ -45,9 +45,10 @@ async function device(name: string, user = GAB) {
   const home = await import('./home')
   const chores = await import('./chores')
   const money = await import('./money')
+  const people = await import('./people')
   const backup = await import('./backup')
   const server = serverFor(user)
-  return { ...data, backup, home, chores, money, readFamily, syncHome: (name: string) => syncFamily(familyFor(user), { id: user, name }), server, hasUnsent, sync: (use = server) => syncEntries(use) }
+  return { ...data, backup, home, chores, money, people, readFamily, syncHome: (name: string) => syncFamily(familyFor(user), { id: user, name }), server, hasUnsent, sync: (use = server) => syncEntries(use) }
 }
 
 const DAY = '2026-12-23'
@@ -57,7 +58,7 @@ let laptop: typeof phone
 beforeAll(async () => { account = await startAccount() }, 60_000)
 beforeEach(async () => {
   online = true
-  await account.pg.exec('truncate tasks, plans, subjects, deadlines, notes, entries, goals, ledger, bills, savings, limits, families, members, items, chores, lists, housebills, join_tries cascade')
+  await account.pg.exec('truncate tasks, plans, subjects, deadlines, notes, entries, goals, people, ledger, bills, savings, limits, families, members, items, chores, lists, housebills, join_tries cascade')
   phone = await device(`phone-${++run}`)
   laptop = await device(`laptop-${run}`)
 })
@@ -592,4 +593,19 @@ test('updating from the first Money version keeps every entry', async () => {
   expect((await updated.money.moneyNow(DAY))?.left).toBe(45450)
   expect((await phone.money.moneyNow(DAY))?.left).toBe(45450)
   expect(await updated.hasUnsent()).toBe(false)
+})
+
+test('people reach your other devices, and nobody else, even family', async () => {
+  const id = await phone.people.addPerson({ title: 'Ana', birthday: '02-29', dates: [{ title: 'Name day', day: '07-26' }] })
+  await phone.people.oweReply('Ana', 'the trip', DAY)
+  await phone.addTask({ title: 'Renew license', day: DAY, repeat: { every: 'year', month: 12, monthDay: 23, until: null } })
+  await both()
+  expect(await laptop.db.people.get(id)).toEqual(await phone.db.people.get(id))
+  expect((await laptop.db.tasks.toArray())[0].repeat).toEqual({ every: 'year', month: 12, monthDay: 23, until: null })
+  await laptop.people.tickReply(id, DAY)
+  await laptop.sync(); await phone.sync()
+  expect((await phone.people.repliesNow('2026-12-24'))).toEqual([])
+  const moms = await device(`moms-people-${run}`, MOM)
+  await moms.sync()
+  expect(await moms.db.people.count()).toBe(0)
 })

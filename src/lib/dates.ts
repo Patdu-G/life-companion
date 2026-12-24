@@ -35,6 +35,7 @@ export const readDay = (text: string | null) =>
   text && /^\d{4}-\d\d-\d\d$/.test(text) && dayOf(toDate(text)) === text ? text : null
 
 export const formatMonth = (day: string) => toDate(day).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+export const formatMonthName = (month: number) => toDate(`2024-${two(month)}-01`).toLocaleDateString('en-US', { month: 'long' })
 export const formatMonthDay = (day: string) => toDate(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 export const formatWeekday = (day: string, length: 'long' | 'short' = 'long') =>
   toDate(day).toLocaleDateString('en-US', { weekday: length })

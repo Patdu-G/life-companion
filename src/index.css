@@ -36,6 +36,12 @@
   --line: #e0d5ef; --control: #8d7aad; --accent-soft: #e9ddfa; --support-soft: #e3d8f3; --late: #b3261e; --sky1: #b99be8;
   --sky2: #ece0fa; --h1: #a07dd8; --h2: #7547bd; --h3: #4d2a89;
 }
+[data-theme='earthy'][data-mode='light'][data-area='people'],
+[data-theme='earthy'][data-mode='light'] [data-area='people'] {
+  --bg: #f8faec; --surface: #ffffff; --text: #262e0c; --muted: #5b6638; --accent: #566a0f; --support: #566a0f;
+  --line: #dde5bd; --control: #838f58; --accent-soft: #e6f0bd; --support-soft: #e0e9bd; --late: #b3261e; --sky1: #c0d663;
+  --sky2: #f0f6d0; --h1: #a3bd42; --h2: #6e8820; --h3: #495d10;
+}
 [data-theme='earthy'][data-mode='light'][data-area='home'],
 [data-theme='earthy'][data-mode='light'] [data-area='home'] {
   --bg: #fbf5e4; --surface: #fffdf5; --text: #33260a; --muted: #6e5823; --accent: #855700; --support: #855700;
@@ -78,6 +84,12 @@
   --bg: #1a1428; --surface: #231b34; --text: #f0e8fb; --muted: #bbaad4; --accent: #c3a2fb; --support: #c3a2fb;
   --line: #392d50; --control: #9280ae; --accent-soft: #44306b; --support-soft: #392a57; --late: #ff9d92; --sky1: #160f33;
   --sky2: #4d3582; --h1: #553b8c; --h2: #3e296d; --h3: #2b1b50;
+}
+[data-theme='earthy'][data-mode='dark'][data-area='people'],
+[data-theme='earthy'][data-mode='dark'] [data-area='people'] {
+  --bg: #181b0f; --surface: #222616; --text: #f1f6da; --muted: #b7c290; --accent: #c4da6e; --support: #c4da6e;
+  --line: #383f23; --control: #87935c; --accent-soft: #3b4717; --support-soft: #353f1c; --late: #ff9d92; --sky1: #171c26;
+  --sky2: #4e5c22; --h1: #56662a; --h2: #404e1a; --h3: #2b350f;
 }
 [data-theme='earthy'][data-mode='dark'][data-area='home'],
 [data-theme='earthy'][data-mode='dark'] [data-area='home'] {

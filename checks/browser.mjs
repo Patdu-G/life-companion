@@ -116,7 +116,7 @@ export async function start(name) {
   process.once('unhandledRejection', (error) => giveUp(error?.stack ?? String(error)))
 
   /** Someone with their own browser, signed in and past the first questions. */
-  async function person(who, { sampleDay = false } = {}) {
+  async function person(who, { sampleDay = false, studying = false } = {}) {
     const { browserContextId } = await chrome.browser.s('Target.createBrowserContext')
     const { s, errs } = await chrome.newTab(browserContextId)
     const js = async (expression) => (await s('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.value
@@ -124,6 +124,11 @@ export async function start(name) {
     const size = (width, height, mode = 'light') =>
       Promise.all([frame(width, height), s('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: mode }] })])
     const has = (text) => js(`!!document.body?.innerText.includes(${JSON.stringify(text)})`)
+    /** For something that should appear: gives a slow computer a moment. `has` is for what should not be there. */
+    const sees = async (text) => {
+      for (let i = 0; i < 34; i++) { if (await has(text)) return true; await w(150) }
+      return false
+    }
     const until = async (text) => {
       for (let i = 0; i < 130; i++) { if (await has(text)) return; await w(150) }
       await giveUp(`${who} sees "${text}", but there was: ${await js('location.pathname + " " + document.body.innerText')}`)
@@ -178,12 +183,12 @@ export async function start(name) {
     // A second device of the same person has the answers already.
     for (let i = 0; i < 130 && !(await has('Are you studying?')) && !(await has('Add a task')); i++) await w(150)
     if (await has('Are you studying?')) {
-      await click('No, skip it')
+      await click(studying ? 'Yes, add School' : 'No, skip it')
       await until('Start my day')
       await click('Start my day')
     }
     await until('Add a task')
-    const one = { s, js, errs, size, has, until, click, set, go, sync, shot, audit }
+    const one = { s, js, errs, size, has, sees, until, click, set, go, sync, shot, audit }
     people.push(one)
     return one
   }

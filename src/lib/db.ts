@@ -1,7 +1,9 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie'
 import { addDays, weekdayOf } from './dates'
 import { databaseName } from './device'
+import type { ModuleId } from './modules'
 import type { MoodId } from './moods'
+import { occasionsBetween, type Occasion } from './people'
 import { daysOn, firstOn, nextId, type Repeat } from './repeats'
 
 // Everything is saved on the device first, so the app works without internet.
@@ -60,6 +62,17 @@ export type Note = Saved & { subjectId: string; title: string; text: string }
 /** A journal entry. Each day has one, with a mood, some words, or both. */
 export type Entry = Saved & { day: string; mood: MoodId | null; text: string }
 
+/** Someone to remember. Yearly days are 'MM-DD', without a year. */
+export type Person = Saved & {
+  title: string
+  birthday: string | null
+  dates: { title: string; day: string }[]
+  /** Since when they've been waiting for an answer, or null when they aren't. */
+  replySince: string | null
+  replyNote: string
+  repliedOn: string | null
+}
+
 /** Money that came in or was spent, in whole centavos. */
 export type Money = Saved & { kind: 'in' | 'out'; amount: number; category: string; note: string; day: string; forId?: string | null }
 
@@ -109,6 +122,7 @@ export const db = new Dexie(databaseName) as Dexie & {
   notes: EntityTable<Note, 'id'>
   entries: EntityTable<Entry, 'id'>
   goals: EntityTable<Goal, 'id'>
+  people: EntityTable<Person, 'id'>
   ledger: EntityTable<Money, 'id'>
   bills: EntityTable<Bill, 'id'>
   housebills: EntityTable<HouseBill, 'id'>
@@ -137,6 +151,7 @@ db.version(9).stores({ lists: 'id' }).upgrade(readAgain('items'))
 
 db.version(10).stores({ ledger: 'id, day' })
 db.version(11).stores({ bills: 'id', housebills: 'id', savings: 'id', limits: 'id' }).upgrade(readAgain('ledger'))
+db.version(12).stores({ people: 'id' })
 
 /** crypto.randomUUID is missing on plain http pages, such as when testing over Wi-Fi. */
 export function newId() {
@@ -366,8 +381,8 @@ export async function allSubjects() {
   return subjects.filter((s) => !s.deletedAt).sort((a, b) => a.title.localeCompare(b.title))
 }
 
-export async function scheduleForDay(day: string) {
-  const [plans, subjects] = await Promise.all([planSlots(day, day, day), allSubjects()])
+export async function scheduleForDay(day: string, withClasses = true) {
+  const [plans, subjects] = await Promise.all([planSlots(day, day, day), withClasses ? allSubjects() : []])
   return [...plans, ...subjects.flatMap((s) => classSlots(s, day, day))].sort(byStart)
 }
 
@@ -384,25 +399,30 @@ export async function openDeadlines(today: string) {
   return named(deadlines, subjects).filter((d) => !d.doneOn || d.doneOn === today)
 }
 
-export type DayItems = { schedule: Slot[]; tasks: (Task & { goal: string })[]; deadlines: NamedDeadline[]; goals: Goal[] }
+export type DayItems = { schedule: Slot[]; tasks: (Task & { goal: string })[]; deadlines: NamedDeadline[]; goals: Goal[]; occasions: Occasion[] }
 
 /**
  * Everything the calendar shows between two days, grouped by day.
  * Past days list the tasks finished on them, because unfinished ones have moved to today.
  * Classes and repeats can go on without end, so they stop at repeatsUntil.
+ * Areas the person hid are left out.
  */
-export async function itemsByDay(first: string, last: string, today: string, repeatsUntil = last) {
-  const [plans, planned, repeating, finished, deadlines, subjects, goals] = await Promise.all([
+export async function itemsByDay(first: string, last: string, today: string, repeatsUntil = last, hidden: readonly ModuleId[] = []) {
+  const shows = (area: ModuleId) => !hidden.includes(area)
+  // A yearly day further off than this would fill the list after this week. People has them all.
+  const near = last > repeatsUntil ? addDays(repeatsUntil, 31) : last
+  const [plans, planned, repeating, finished, deadlines, subjects, goals, occasions] = await Promise.all([
     planSlots(first, last, today, repeatsUntil),
     db.tasks.where('day').between(first > today ? first : today, last, true, true).toArray(),
     db.tasks.filter((t) => !!t.repeat && !!t.day && !t.doneOn && !t.deletedAt).toArray(),
     db.tasks.where('doneOn').between(first, last, true, true).toArray(),
-    db.deadlines.where('day').between(first, last, true, true).toArray(),
-    allSubjects(),
+    shows('school') ? db.deadlines.where('day').between(first, last, true, true).toArray() : [],
+    shows('school') ? allSubjects() : [],
     db.goals.toArray(),
+    shows('people') ? occasionsBetween(first, near) : [],
   ])
   const days: Record<string, DayItems> = {}
-  const on = (day: string) => (days[day] ??= { schedule: [], tasks: [], deadlines: [], goals: [] })
+  const on = (day: string) => (days[day] ??= { schedule: [], tasks: [], deadlines: [], goals: [], occasions: [] })
   const slots = [...plans, ...subjects.flatMap((s) => classSlots(s, first, repeatsUntil))]
   for (const slot of slots.sort(byStart)) on(slot.day).schedule.push(slot)
   // Later days of a repeating task. A daily one shows only its next day, or it would fill the whole calendar.
@@ -417,6 +437,7 @@ export async function itemsByDay(first: string, last: string, today: string, rep
   for (const t of (withGoal([...planned, ...later], goals) as DayTask[]).sort(byDay)) if (!t.deletedAt && !(t.doneOn && t.day > today)) on(t.day).tasks.push(t)
   for (const t of withGoal(finished, goals).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) if (!t.deletedAt && t.doneOn! < today) on(t.doneOn!).tasks.push(t)
   for (const d of named(deadlines, subjects)) on(d.day).deadlines.push(d)
-  for (const g of goals) if (!g.deletedAt && g.finishBy && first <= g.finishBy && g.finishBy <= last) on(g.finishBy).goals.push(g)
+  for (const o of occasions) on(o.day).occasions.push(o)
+  if (shows('goals')) for (const g of goals) if (!g.deletedAt && g.finishBy && first <= g.finishBy && g.finishBy <= last) on(g.finishBy).goals.push(g)
   return days
 }

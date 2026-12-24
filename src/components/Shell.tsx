@@ -33,7 +33,7 @@ function NavLinks({ items, activePath, className }: { items: Destination[]; acti
 
 export function Shell() {
   const { pathname } = useLocation()
-  const { tabs } = usePreferences().preferences
+  const { tabs, hidden } = usePreferences().preferences
   const main = useRef<HTMLElement>(null)
   const lastPath = useRef(pathname)
   const navigate = useNavigate()
@@ -67,7 +67,7 @@ export function Shell() {
   const bar = [TODAY, ...MODULES.filter((m) => tabs.includes(m.id)), MORE]
   // A module that isn't in the bar was opened from More, so More stays highlighted.
   const activeTab = bar.find((item) => isInside(pathname, item.path)) ?? MORE
-  const sidebar = [TODAY, SEARCH, ...MODULES, SETTINGS]
+  const sidebar = [TODAY, SEARCH, ...MODULES.filter((m) => !hidden.includes(m.id)), SETTINGS]
 
   return (
     <div className="lg:pl-60">

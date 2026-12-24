@@ -53,8 +53,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
     // Before the first questions are answered there is nothing worth saving.
     if (!row && !latest.current.started) return mine.name
-    const { theme, mode, tabs, studying, name, updatedAt } = mine
-    const saved = check(await client.upsert({ user_id: user, theme, mode, tabs, studying, name, updated_at: updatedAt }).select())
+    const { theme, mode, tabs, hidden, studying, name, updatedAt } = mine
+    const saved = check(await client.upsert({ user_id: user, theme, mode, tabs, hidden, studying, name, updated_at: updatedAt }).select())
     // Changed again while this was going up: keep the change, and the next sync sends it.
     if (saved[0]) setPreferences((now) => (now.updatedAt === updatedAt ? fromRow(saved[0]) : now))
     return name

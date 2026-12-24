@@ -22,7 +22,7 @@ export function FirstSteps({ onDone }: { onDone: () => void }) {
   const { update } = usePreferences()
   const [answered, setAnswered] = useState(false)
   const answer = (studying: boolean) => {
-    update({ studying, tabs: studying ? ['calendar', 'school', 'journal'] : ['calendar', 'journal', 'goals'] })
+    update({ studying, tabs: studying ? ['calendar', 'school', 'journal'] : ['calendar', 'journal', 'goals'], hidden: studying ? [] : ['school'] })
     setAnswered(true)
     window.scrollTo(0, 0)
   }

@@ -9,6 +9,8 @@ export type Preferences = {
   theme: Theme
   mode: Mode
   tabs: ModuleId[]
+  /** Areas this person doesn't use. They're left out everywhere, but nothing in them is deleted. */
+  hidden: ModuleId[]
   /** The answer to "Are you studying?", or null before it's asked. */
   studying: boolean | null
   /** What to call them. Empty means the first name on their Google account. */
@@ -24,15 +26,17 @@ export type Choices = Omit<Preferences, 'updatedAt' | 'sent'>
 const KEY = `${databaseName}:preferences`
 // Choices never changed here lose to any the account already has.
 const NEVER = new Date(0).toISOString()
-const DEFAULTS: Preferences = { theme: 'earthy', mode: 'match', tabs: ['calendar', 'school', 'journal'], studying: null, name: '', updatedAt: NEVER }
+const DEFAULTS: Preferences = { theme: 'earthy', mode: 'match', tabs: ['calendar', 'school', 'journal'], hidden: [], studying: null, name: '', updatedAt: NEVER }
 
 /** Fills in anything missing or unknown, from this device or from an account a newer version wrote to. */
 export function readChoices(saved: Record<string, unknown>): Choices {
-  const tabs = saved.tabs
+  const { tabs } = saved
+  const hidden = MODULES.map((m) => m.id).filter((id) => Array.isArray(saved.hidden) && saved.hidden.includes(id))
   return {
     theme: saved.theme === 'wood' ? 'wood' : 'earthy',
     mode: saved.mode === 'light' || saved.mode === 'dark' ? saved.mode : 'match',
-    tabs: Array.isArray(tabs) ? MODULES.map((m) => m.id).filter((id) => tabs.includes(id)).slice(0, MAX_TABS) : DEFAULTS.tabs,
+    tabs: Array.isArray(tabs) ? MODULES.map((m) => m.id).filter((id) => tabs.includes(id) && !hidden.includes(id)).slice(0, MAX_TABS) : DEFAULTS.tabs,
+    hidden,
     studying: typeof saved.studying === 'boolean' ? saved.studying : null,
     name: typeof saved.name === 'string' ? saved.name : '',
   }
@@ -103,4 +107,10 @@ export function usePreferences() {
   const value = useContext(PreferencesContext)
   if (!value) throw new Error('usePreferences needs PreferencesProvider above it')
   return value
+}
+
+/** Says whether an area is on for this person. */
+export function useShows() {
+  const { hidden } = usePreferences().preferences
+  return (area: ModuleId) => !hidden.includes(area)
 }

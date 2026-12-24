@@ -69,7 +69,7 @@ beforeEach(async () => {
   sent = []
   answer = 201
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  await account.pg.exec('truncate reminders, pushes, reminded, push_keys, tasks, plans, subjects, deadlines, entries, bills, families, members, chores, housebills cascade')
+  await account.pg.exec('truncate reminders, pushes, reminded, push_keys, tasks, plans, subjects, deadlines, entries, bills, people, preferences, families, members, chores, housebills cascade')
   // Only the clock the function reads. The database keeps the real one, so its dates are moved below.
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(`${TODAY}T07:00:00+08:00`))
@@ -123,6 +123,26 @@ test('each person gets their own things once, on all their devices', async () =>
   vi.setSystemTime(new Date(`${TODAY}T07:05:00+08:00`))
   await Promise.all([now(), now()])
   expect(sent).toHaveLength(3)
+})
+
+test('birthdays are sent, and hidden areas stay quiet', async () => {
+  await account.as(GAB, `select start_family('Gab')`)
+  const family = (await account.pg.query<{ id: string }>('select id from families')).rows[0].id
+  await choose(GAB); await addPhone(GAB, 'phone')
+  await row('people', { user_id: GAB, title: 'Ana', birthday: '12-30', dates: JSON.stringify([{ title: 'Name day', day: '12-23' }]), reply_since: TODAY, reply_note: 'private words' })
+  await row('people', { user_id: GAB, title: 'Removed', birthday: '12-23', deleted_at: TODAY })
+  await row('people', { user_id: MOM, title: 'Someone of Mom', birthday: '12-23' })
+  await row('tasks', { user_id: GAB, title: 'Call the bank', day: TODAY })
+  await row('deadlines', { user_id: GAB, title: 'Essay', day: TODAY })
+  await row('bills', { user_id: GAB, title: 'Phone plan', amount: 29900, day: TODAY })
+  await row('chores', { family_id: family, title: 'Dishes', day: TODAY, for_id: GAB })
+  await now()
+  expect((await open(sent[0])).body).toBe("Today: Name day, Ana, Call the bank, Dishes, Essay and 1 more\nIn a week: Ana's birthday")
+  await account.pg.exec('truncate reminded')
+  sent = []
+  await account.pg.query(`insert into preferences (user_id, theme, mode, tabs, hidden, updated_at) values ($1, 'earthy', 'match', '[]', '["people","school","money","home"]', now())`, [GAB])
+  await now()
+  expect((await open(sent[0])).body).toBe('Today: Call the bank')
 })
 
 test('two runs at the same moment still send once', async () => {

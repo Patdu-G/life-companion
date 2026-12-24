@@ -6,10 +6,11 @@ import { Burst, useFinished } from '../components/Burst'
 import { CheckRow } from '../components/CheckRow'
 import { ChoreRow } from '../components/ChoreRow'
 import { GoalProgress } from '../components/GoalProgress'
-import { Icon } from '../components/Icon'
+import { Icon, type IconName } from '../components/Icon'
 import { MoodGraph } from '../components/MoodGraph'
 import { MoodPicker } from '../components/MoodPicker'
 import { MoodWeek } from '../components/MoodHills'
+import { ReplyRow } from '../components/ReplyRow'
 import { MARK, Road, STOP } from '../components/Road'
 import { Sky } from '../components/Sky'
 import { ButtonLink, Pair, Tag, usePageTitle } from '../components/ui'
@@ -24,6 +25,8 @@ import { changeDraft, hasDraft } from '../lib/draft'
 import { arrangeDay } from '../lib/road'
 import { repeatText } from '../lib/repeats'
 import type { MoodId } from '../lib/moods'
+import { inDays, occasionsForToday, repliesNow, type Occasion } from '../lib/people'
+import { useShows } from '../lib/preferences'
 
 function greeting(hour: number) {
   if (hour < 12) return 'Good morning'
@@ -38,6 +41,10 @@ export function Today() {
   const deadline = useLiveQuery(async () => (await openDeadlines(today)).find((d) => !d.doneOn && d.day > today), [today])
   const money = useLiveQuery(() => moneyNow(today), [today])
   const goal = useLiveQuery(async () => (await allGoals()).find((g) => !g.doneOn))
+  const occasions = useLiveQuery(() => occasionsForToday(today), [today])
+  const shows = useShows()
+  const soon = shows('people') ? (occasions?.soon.slice(0, 3) ?? []) : []
+  const glance = { deadline: shows('school') && deadline, money: shows('money') && money, goal: shows('goals') && goal }
 
   return (
     <>
@@ -53,15 +60,16 @@ export function Today() {
       </Sky>
 
       <Day key={today} today={today} now={timeOf(now)} />
-      <MoodCheckIn key={`mood ${today}`} today={today} />
+      {shows('journal') && <MoodCheckIn key={`mood ${today}`} today={today} />}
 
-      {(deadline || money || goal) && (
+      {(soon.length > 0 || glance.deadline || glance.money || glance.goal) && (
         <section aria-labelledby="coming">
           <h2 id="coming" className="text-heading">At a glance</h2>
-          {deadline && <Peek area="school" to="/school" label="Next deadline" title={deadline.title} aside={timeLeft(deadline.day, today)} />}
-          {money && <Peek area="money" to="/money" label="What's left" title={formatAmount(money.left)} note={money.spentToday ? `${formatAmount(money.spentToday)} spent today` : 'Nothing spent today'} />}
-          {goal && <Peek area="goals" to={`/goals/${goal.id}`} label="Goal" title={goal.title}><GoalProgress goal={goal} /></Peek>}
-          {money && <ButtonLink look="secondary" icon="plus" to="/money/new" state={{ from: '/' }} className="mt-4">Add spending</ButtonLink>}
+          {soon.map((o) => <Peek key={o.key} area="people" icon="gift" to={`/people/${o.personId}`} label={o.label === 'Birthday' ? 'Birthday' : 'Coming up'} title={o.title} aside={inDays(o.day, today)} />)}
+          {glance.deadline && <Peek area="school" to="/school" label="Next deadline" title={glance.deadline.title} aside={timeLeft(glance.deadline.day, today)} />}
+          {glance.money && <Peek area="money" to="/money" label="What's left" title={formatAmount(glance.money.left)} note={glance.money.spentToday ? `${formatAmount(glance.money.spentToday)} spent today` : 'Nothing spent today'} />}
+          {glance.goal && <Peek area="goals" to={`/goals/${glance.goal.id}`} label="Goal" title={glance.goal.title}><GoalProgress goal={glance.goal} /></Peek>}
+          {glance.money && <ButtonLink look="secondary" icon="plus" to="/money/new" state={{ from: '/' }} className="mt-4">Add spending</ButtonLink>}
         </section>
       )}
     </>
@@ -74,41 +82,63 @@ type Loose = { id: string; done: boolean; row: ReactNode }
 function Day({ today, now }: { today: string; now: string }) {
   const me = useMe()
   const family = useFamily()
-  const schedule = useLiveQuery(() => scheduleForDay(today), [today])
+  const shows = useShows()
+  const school = shows('school')
+  const schedule = useLiveQuery(() => scheduleForDay(today, school), [today, school])
   const deadlines = useLiveQuery(async () => (await openDeadlines(today)).filter((d) => d.day <= today), [today])
   const tasks = useLiveQuery(() => tasksForToday(today), [today])
   const chores = useLiveQuery(() => myChores(today, me), [today, me])
   const bills = useLiveQuery(() => billsForToday(today), [today])
+  const replies = useLiveQuery(() => repliesNow(today), [today])
+  const occasions = useLiveQuery(() => occasionsForToday(today), [today])
   const [behind, setBehind] = useState<ReadonlySet<string>>()
 
   // All of it loads from the device in a moment, so wait instead of flashing an empty day.
-  const ready = schedule && deadlines && tasks && chores && bills
+  const ready = schedule && deadlines && tasks && chores && bills && replies && occasions
   const loose: Loose[] = !ready ? [] : [
-    ...deadlines.map((d) => ({ id: d.id, done: !!d.doneOn, row: <DeadlineRow key={d.id} deadline={d} today={today} /> })),
+    ...(school ? deadlines : []).map((d) => ({ id: d.id, done: !!d.doneOn, row: <DeadlineRow key={d.id} deadline={d} today={today} /> })),
     ...tasks.map((t) => ({ id: t.id, done: !!t.doneOn, row: <TaskRow key={t.id} task={t} today={today} /> })),
     // Chores with this person's name sit with their own tasks.
-    ...(family ? chores.map((c) => ({ id: c.id, done: !!c.doneOn, row: <ChoreRow key={c.id} chore={c} family={family} today={today} from="/" /> })) : []),
-    ...bills.map((b) => ({ id: b.id, done: !!b.doneOn, row: <BillRow key={b.id} bill={b} today={today} from="/" /> })),
+    ...(family && shows('home') ? chores.map((c) => ({ id: c.id, done: !!c.doneOn, row: <ChoreRow key={c.id} chore={c} family={family} today={today} from="/" /> })) : []),
+    ...(shows('people') ? replies : []).map((p) => ({ id: p.id, done: !!p.repliedOn, row: <ReplyRow key={p.id} person={p} today={today} from="/" /> })),
+    ...(shows('money') ? bills : []).map((b) => ({ id: b.id, done: !!b.doneOn, row: <BillRow key={b.id} bill={b} today={today} from="/" /> })),
   ]
   const done = loose.filter((item) => item.done).length
   const allDone = loose.length > 0 && done === loose.length
   if (ready && !behind) setBehind(new Set(loose.filter((item) => item.done).map((item) => item.id)))
   if (!ready || !behind) return <div className="min-h-96" />
 
+  const days = shows('people') ? occasions.today : []
   return (
     <section aria-label="Your day">
       <Road>
+        {days.map((o) => <OccasionStop key={o.key} occasion={o} />)}
         {arrangeDay(schedule, loose, now, behind).map((stop) =>
           stop.type === 'loose' ? stop.item.row
             : stop.type === 'slot' ? <SlotStop key={stop.slot.key} slot={stop.slot} when={stop.when} />
-              : <SunStop key="sun" now={now} empty={!schedule.length && !loose.length} />)}
-        <DayEnd done={done} all={loose.length} allDone={allDone} />
+              : <SunStop key="sun" now={now} empty={!schedule.length && !loose.length && !days.length} />)}
+        <DayEnd done={done} all={loose.length} allDone={allDone} calendar={shows('calendar')} />
       </Road>
       <Pair className="mt-5">
         <ButtonLink icon="plus" to="/tasks/new">Add a task</ButtonLink>
         <ButtonLink look="secondary" icon="plus" to="/plans/new" state={{ from: '/' }}>Add a plan</ButtonLink>
       </Pair>
     </section>
+  )
+}
+
+/** A birthday or another yearly day. It comes first on the road, because there's nothing to tick or be late for. */
+function OccasionStop({ occasion }: { occasion: Occasion }) {
+  return (
+    <li>
+      <Link to={`/people/${occasion.personId}`} state={{ from: '/' }} className={`group flex min-h-15 items-center py-1 ${STOP}`}>
+        <span data-area="people" aria-hidden="true" className={`${MARK} grid size-10 place-items-center rounded-full border-3 border-page bg-accent text-surface`}><Icon name="gift" className="size-5" /></span>
+        <span className="min-w-0 flex-1 py-1">
+          <span className="block text-row wrap-anywhere"><span className="font-bold group-hover:underline">{occasion.title}</span><Tag area="people" /></span>
+          <span className="block text-caption text-muted">Today</span>
+        </span>
+      </Link>
+    </li>
   )
 }
 
@@ -167,7 +197,7 @@ function SunStop({ now, empty }: { now: string; empty: boolean }) {
 }
 
 /** The end of the road, with a small celebration once everything is ticked. */
-function DayEnd({ done, all, allDone }: { done: number; all: number; allDone: boolean }) {
+function DayEnd({ done, all, allDone, calendar }: { done: number; all: number; allDone: boolean; calendar: boolean }) {
   const finished = useFinished(allDone)
   return (
     <li className={`flex min-h-16 items-center ${STOP}`}>
@@ -177,17 +207,17 @@ function DayEnd({ done, all, allDone }: { done: number; all: number; allDone: bo
       </span>
       <span className="min-w-0 flex-1 py-2">
         {all > 0 && <span role="status" className="block text-row">{allDone ? 'All done. Enjoy the rest of your day.' : `${done} of ${all} done`}</span>}
-        <Link to="/calendar" className="inline-flex min-h-11 items-center text-caption font-bold text-accent hover:underline">See what's next</Link>
+        {calendar && <Link to="/calendar" className="inline-flex min-h-11 items-center text-caption font-bold text-accent hover:underline">See what's next</Link>}
       </span>
     </li>
   )
 }
 
 /** One line about another part of the app, in that part's color. */
-function Peek({ area, to, label, title, note, aside, children }: { area: ModuleId; to: string; label: string; title: string; note?: string; aside?: string; children?: ReactNode }) {
+function Peek({ area, icon = area, to, label, title, note, aside, children }: { area: ModuleId; icon?: IconName; to: string; label: string; title: string; note?: string; aside?: string; children?: ReactNode }) {
   return (
     <Link data-area={area} to={to} state={{ from: '/' }} className="group flex items-center gap-[12px] border-b border-line py-3">
-      <span className="grid size-[min(2.75rem,52px)] shrink-0 place-items-center rounded-control bg-accent text-surface"><Icon name={area} /></span>
+      <span className="grid size-[min(2.75rem,52px)] shrink-0 place-items-center rounded-control bg-accent text-surface"><Icon name={icon} /></span>
       <span className="min-w-0 flex-1">
         <span className="block text-caption text-muted">{label}</span>
         <span className="block text-row wrap-anywhere group-hover:underline">{title}</span>

@@ -6,12 +6,13 @@ import { GROCERIES, THINGS } from './home'
 import type { ModuleId } from './modules'
 import { categoryIcon, categoryName, formatAmount, isSavings } from './money'
 import { moodOf } from './moods'
+import { peopleByNext } from './people'
 import { repeatText } from './repeats'
 import { readFamily } from './sync'
 
 // Search reads what's on this device, so it works without internet and the words typed never leave it.
 
-const GROUPS = ['Tasks', 'Plans', 'Deadlines', 'Subjects', 'Notes', 'Journal', 'Goals', 'Money', 'Bills', 'Savings goals', 'Home'] as const
+const GROUPS = ['Tasks', 'Plans', 'Deadlines', 'Subjects', 'Notes', 'Journal', 'Goals', 'People', 'Money', 'Bills', 'Savings goals', 'Home'] as const
 export type Group = (typeof GROUPS)[number]
 
 /** One thing that can be found, and where it opens. */
@@ -62,10 +63,10 @@ function joinDone<T extends { title: string; doneOn: string | null }>(rows: T[],
 }
 
 /** Everything on this device that can be found. */
-export async function readEverything(today: string): Promise<Found[]> {
+export async function readEverything(today: string, hidden: readonly ModuleId[] = []): Promise<Found[]> {
   const kept = async <T extends Saved>(table: EntityTable<T, 'id'>) => ((await table.toArray()) as T[]).filter((row) => !row.deletedAt)
-  const [family, tasks, plans, subjects, deadlines, notes, entries, goals, ledger, bills, savings, housebills, chores, items, lists] = await Promise.all([
-    readFamily(), kept(db.tasks), kept(db.plans), kept(db.subjects), kept(db.deadlines), kept(db.notes), kept(db.entries), kept(db.goals),
+  const [family, people, tasks, plans, subjects, deadlines, notes, entries, goals, ledger, bills, savings, housebills, chores, items, lists] = await Promise.all([
+    readFamily(), peopleByNext(today), kept(db.tasks), kept(db.plans), kept(db.subjects), kept(db.deadlines), kept(db.notes), kept(db.entries), kept(db.goals),
     kept(db.ledger), kept(db.bills), kept(db.savings), kept(db.housebills), kept(db.chores), kept(db.items), kept(db.lists),
   ])
   const date = (day: string) => formatFullDay(day, today)
@@ -81,7 +82,7 @@ export async function readEverything(today: string): Promise<Found[]> {
       return { id: row.id, group, to: `${path}/${row.id}`, icon: 'bill', area, title: row.title, note: join(start, formatAmount(row.amount), when), tags: start, about: date(row.day), day: row.doneOn ?? row.day, done: !!row.doneOn }
     })
 
-  return [
+  const all: Found[] = [
     // Deleting a goal leaves the steps that were never planned, and nobody can see those any more.
     ...joinDone(tasks.filter((task) => task.day || goalOf.has(task.goalId)), 'Done').map(({ row, ended }): Found => {
       const goal = goalOf.get(row.goalId)
@@ -111,6 +112,14 @@ export async function readEverything(today: string): Promise<Found[]> {
     ...goals.map((goal): Found => ({
       id: goal.id, group: 'Goals', to: `/goals/${goal.id}`, icon: 'goals', area: 'goals', title: goal.title, note: goal.doneOn ? `Finished on ${date(goal.doneOn)}` : goal.finishBy ? `Finish by ${date(goal.finishBy)}` : 'No end date', day: goal.doneOn ?? goal.finishBy ?? '', done: !!goal.doneOn,
     })),
+    ...people.map((person): Found => {
+      const waits = person.replySince && !person.repliedOn
+      return {
+        id: person.id, group: 'People', to: `/people/${person.id}`, icon: person.next ? 'gift' : 'person', area: 'people', title: person.title,
+        note: join(person.next && `${person.next.label} on ${date(person.next.day)}`, waits && 'waiting for a reply') || 'No dates yet',
+        tags: [person.birthday && 'birthday', ...person.dates.map((d) => d.title), waits && `reply ${person.replyNote}`].filter(Boolean).join(' '), about: person.next ? date(person.next.day) : '', day: person.next?.day ?? '',
+      }
+    }),
     // Payments show under their bill, and money moved into savings under its goal.
     ...ledger.filter((row) => !isSavings(row) && !(row.forId && billIds.has(row.forId))).map((row): Found => {
       const category = categoryName(row.kind, row.category)
@@ -130,7 +139,9 @@ export async function readEverything(today: string): Promise<Found[]> {
       })),
       ...billFound('Home', housebills, '/home/bills', 'home', 'Household bill'),
     ] : []),
-  ].map((found) => ({ ...found, title: tidy(found.title), text: tidy(found.text ?? '') }))
+  ]
+  // Tasks and plans have no area of their own to hide.
+  return all.filter((found) => found.group === 'Plans' || !found.area || !hidden.includes(found.area)).map((found) => ({ ...found, title: tidy(found.title), text: tidy(found.text ?? '') }))
 }
 
 /** Folds everything once, so each letter typed only has to compare. */

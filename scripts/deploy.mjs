@@ -66,7 +66,7 @@ if (isLive(version)) {
 
 // New tables have to be there before an app that uses them.
 const before = tags.find((commit) => isLive(versionAt(commit)))
-const changed = before && git('diff', '--name-only', before, '--', 'supabase/setup.sql', 'supabase/reminders.sql', 'supabase/functions').trim()
+const changed = before && git('diff', '--name-only', before, '--', 'supabase/setup.sql', 'supabase/reminders.sql', 'supabase/functions', 'src/lib/reminders.ts', 'src/lib/repeats.ts').trim()
 if (changed && !databaseDone) {
   const why = `These changed since the live version:\n${changed}\nPut them in Supabase first, then run: npm run deploy -- --database-done`
   if (onlyTry) console.log(`Note: ${why}`)

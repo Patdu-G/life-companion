@@ -75,3 +75,13 @@ test('repeating plans and classes follow their days, and skipped ones stay quiet
 test('something just after midnight gets its reminder the evening before', () => {
   expect(say({ plans: [{ ...plan, day: '2026-12-24', start: '00:10' }], evening: null }, at('23:45'))).toEqual([['Gym at 12:10 AM', 'Coming up soon.']])
 })
+
+test('birthdays come in the morning a week before, the day before and on the day', () => {
+  const yearly = [{ title: "Ana's birthday", day: '12-23' }, { title: "Ben's birthday", day: '12-24' }, { title: "Cat's birthday", day: '12-30' }, { title: 'Too far', day: '12-31' }, { title: 'Two days', day: '12-25' }]
+  expect(say({ yearly }, at('07:00'))).toEqual([['A day to remember', "Today: Ana's birthday\nTomorrow: Ben's birthday\nIn a week: Cat's birthday"]])
+  expect(say({ yearly: [yearly[2]] }, at('07:00'))).toEqual([['Coming up', "In a week: Cat's birthday"]])
+  expect(say({ yearly, todo: [on('23', 'Dishes')], due: [on('24', 'Water'), on('26', 'Essay')] }, at('07:00'))).toEqual([['1 thing for today', "Today: Ana's birthday, Dishes\nTomorrow: Ben's birthday, Water\nIn 3 days: Essay\nIn a week: Cat's birthday"]])
+  // Nothing to tick, so the evening one stays quiet.
+  expect(say({ yearly }, at('20:00'))).toEqual([])
+  expect(say({ yearly: [{ title: "New year's", day: '01-01' }] }, at('07:00', '2026-12-31'))).toEqual([['Coming up', "Tomorrow: New year's"]])
+})

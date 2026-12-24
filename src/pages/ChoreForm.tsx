@@ -108,7 +108,7 @@ function Form({ chore, family, from }: { chore?: Chore; family: Family; from: st
         <>
           {!chore && <Segmented name="when" legend={<legend className="mb-1.5 text-caption font-semibold">When?</legend>} options={WHEN} value={when} onChange={setWhen} />}
           {when === 'pick' && <Field id="day" type="date" label="Day" min={today} value={picked} onChange={(e) => setPicked(e.target.value)} error={errors.day} />}
-          <RepeatField form={repeats} errors={errors} min={chosen || today} />
+          <RepeatField form={repeats} errors={errors} min={chosen || today} shared />
           {repeats.repeat && <p className="text-caption text-muted">If it's missed, it waits. The next one comes after someone ticks it.</p>}
         </>
       )}

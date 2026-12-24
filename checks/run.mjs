@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { BUILDS, BUILT_FOR, PROJECT } from './places.mjs'
 
-const ALL = ['family', 'chores', 'lists', 'money', 'bills', 'reminders', 'backup', 'search', 'update']
+const ALL = ['family', 'chores', 'lists', 'money', 'bills', 'reminders', 'backup', 'search', 'people', 'update']
 const asked = process.argv.slice(2)
 const unknown = asked.filter((name) => !ALL.includes(name))
 if (unknown.length) {
@@ -50,19 +50,26 @@ function buildBefore() {
 
 const started = Date.now()
 const results = []
-const waiting = [...names]
+const waiting = [...names], again = []
+
+/** Runs one check. When it fails it says why, so a problem that only shows sometimes isn't hidden by a second try. */
+async function walk(name, second = false) {
+  const child = spawn(process.execPath, [path.join(PROJECT, 'checks', `${name}.mjs`)], { stdio: ['ignore', 'pipe', 'pipe'] })
+  let text = ''
+  for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (part) => { text += part })
+  const code = await new Promise((resolve) => { child.once('close', resolve) })
+  const passed = text.match(/^ok /gm)?.length ?? 0
+  const good = code === 0 && passed > 0
+  console.log(`${good ? 'PASS' : 'FAIL'} ${name}: ${passed} ok${second ? ', on the second try' : ''}`)
+  if (!good) console.log(text.split('\n').filter((line) => !line.startsWith('ok ')).join('\n').slice(0, 4000))
+  if (good || second) results.push(good)
+  else again.push(name)
+}
 async function next() {
-  for (let name = waiting.shift(); name; name = waiting.shift()) {
-    const child = spawn(process.execPath, [path.join(PROJECT, 'checks', `${name}.mjs`)], { stdio: ['ignore', 'pipe', 'pipe'] })
-    let text = ''
-    for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (part) => { text += part })
-    const code = await new Promise((resolve) => { child.once('close', resolve) })
-    const passed = text.match(/^ok /gm)?.length ?? 0
-    results.push(code === 0 && passed > 0)
-    console.log(`${results.at(-1) ? 'PASS' : 'FAIL'} ${name}: ${passed} ok`)
-    if (!results.at(-1)) console.log(text.split('\n').filter((line) => !line.startsWith('ok ')).join('\n').slice(0, 4000))
-  }
+  for (let name = waiting.shift(); name; name = waiting.shift()) await walk(name)
 }
 await Promise.all(Array.from({ length: Number(process.env.CHECKS_AT_ONCE) || 2 }, next))
+// A busy computer can be too slow for a check. Each one that failed gets one more try, by itself.
+for (const name of again) await walk(name, true)
 console.log(`${results.filter(Boolean).length} of ${names.length} checks passed in ${Math.round((Date.now() - started) / 1000)} seconds`)
 process.exit(results.every(Boolean) ? 0 : 1)

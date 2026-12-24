@@ -26,6 +26,7 @@ export function Settings() {
         {account.status === 'signedIn' && <LinkRow to="/settings/name" icon="person" title="Your name" note={name} />}
         {account.status === 'signedIn' && <LinkRow to="/settings/reminders" icon="bell" title="Reminders" note="What's due, and before classes and plans" />}
         <LinkRow to="/settings/appearance" icon="theme" title="Appearance" note="Theme, light or dark" />
+        <LinkRow to="/settings/areas" icon="more" title="Areas you use" note="Hide what you don't need" />
         <LinkRow to="/settings/tabs" icon="tabs" title="Your tabs" note="Choose what sits at the bottom on a phone" />
         <LinkRow to="/settings/backup" icon="backup" title="Backup" note={saved ? `Last saved ${formatFullDay(saved, dayOf(new Date()))}` : 'Save a copy of everything you wrote'} />
         {!isInstalled() && <LinkRow to="/settings/install" icon="phone" title="Add to home screen" note="Steps for iPhone and Android" />}

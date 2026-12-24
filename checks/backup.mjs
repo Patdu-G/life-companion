@@ -38,13 +38,13 @@ ok('closing the share screen is not a save', (await last()) && !(await me.has('B
 await me.js(`__mode=['refuse']`)
 await me.click('Save a backup')
 await w(700)
-ok('refused share is not a save', (await last()) && (await me.has('nothing is saved yet')) && !(await me.has('Backup saved')) && (await me.js('__down===0')))
+ok('refused share is not a save', (await last()) && (await me.sees('nothing is saved yet')) && !(await me.has('Backup saved')) && (await me.js('__down===0')))
 await me.shot('refused')
 await me.audit('refused')
 await me.js(`__mode=['refuse']`)
 await me.click('Save a backup')
 await w(700)
-ok('second refusal downloads but does not claim a save', (await last()) && (await me.has("can't tell if the backup was saved")) && (await me.js('__down===1')))
+ok('second refusal downloads but does not claim a save', (await last()) && (await me.sees("can't tell if the backup was saved")) && (await me.js('__down===1')))
 await me.js(`__mode=['refuse','ok']`)
 await me.click('Save a backup')
 await w(700)
@@ -52,7 +52,7 @@ await me.click('Save a backup')
 await w(700)
 ok(
   'second tap shares the same file and counts',
-  !(await last()) && (await me.has('Backup saved')) && !(await me.has('nothing is saved yet')) && (await me.js('__calls.at(-1)[2]===__calls.at(-2)[2]&&__down===1')),
+  !(await last()) && (await me.sees('Backup saved')) && !(await me.has('nothing is saved yet')) && (await me.js('__calls.at(-1)[2]===__calls.at(-2)[2]&&__down===1')),
 )
 const page = await me.js('__calls.at(-1)[2]')
 for (const x of ['<h2>Home</h2>', 'Rice, 5 kg', 'Beach trip', 'Clean the fridge', 'Electricity, ']) ok('file has ' + x, page.includes(x))
@@ -60,7 +60,7 @@ await me.s('Network.setUserAgentOverride', { userAgent: ua })
 await me.go('/settings/backup', 'Save a copy')
 await me.click('Save a backup')
 await w(700)
-ok('other devices still download', (await me.has('Look in your downloads')) && (await me.js('__down===1&&__calls.length===0')))
+ok('other devices still download', (await me.sees('Look in your downloads')) && (await me.js('__down===1&&__calls.length===0')))
 await me.go('/settings', 'Sign out')
 await w(2500) // Opening a page syncs. Signing out in the middle would make the server refuse the rest.
 await me.click('Sign out')
@@ -73,14 +73,14 @@ for (const u of ['/?' + Q, '/#' + Q, '/?' + Q + '#' + Q]) {
   await w(700)
   ok(
     'refused account message ' + u.slice(0, 8),
-    (await me.has('New accounts are closed right now')) && !(await me.has("didn't finish")) && (await me.js(`location.href==='${B}/'`)),
+    (await me.sees('New accounts are closed right now')) && !(await me.has("didn't finish")) && (await me.js(`location.href==='${B}/'`)),
   )
 }
 await me.shot('welcome')
 await me.audit('welcome refused')
 await me.go('/?error=access_denied&error_code=other', 'Continue with Google')
 await w(700)
-ok('other errors keep the old message', (await me.has("Sign-in didn't finish")) && !(await me.has('New accounts')))
+ok('other errors keep the old message', (await me.sees("Sign-in didn't finish")) && !(await me.has('New accounts')))
 await me.size(320, 700)
 await me.s('Page.addScriptToEvaluateOnNewDocument', { source: "addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='32px')" })
 await me.go('/?' + Q, 'Continue with Google')

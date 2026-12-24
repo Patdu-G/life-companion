@@ -20,6 +20,7 @@ export function useRepeat(saved: Repeat | null | undefined, savedDay: string | n
     if (every === 'never') return null
     if (every === 'day') return { every, ...end }
     if (every === 'week') return { every, weekdays, ...end }
+    if (every === 'year') return saved?.every === 'year' && day === savedDay ? { ...saved, ...end } : { every, month: Number(day.slice(5, 7)), monthDay: Number(day.slice(8)), ...end }
     // One set for the 31st keeps the 31st, even while it sits on the last day of a shorter month.
     return { every, monthDay: saved?.every === 'month' && day === savedDay ? saved.monthDay : Number(day.slice(8)), ...end }
   }
@@ -32,7 +33,8 @@ export function useRepeat(saved: Repeat | null | undefined, savedDay: string | n
   return { every, setEvery, weekdays, setPicked, until, setUntil, repeat, changed, check }
 }
 
-export function RepeatField({ form, errors, min }: { form: ReturnType<typeof useRepeat>; errors: RepeatErrors; min: string }) {
+/** `shared` leaves out yearly, because a family member's phone may still have a version of the app that can't show it. */
+export function RepeatField({ form, errors, min, shared = false }: { form: ReturnType<typeof useRepeat>; errors: RepeatErrors; min: string; shared?: boolean }) {
   return (
     <>
       <Select id="repeats" label="Repeats" value={form.every} onChange={(e) => form.setEvery(e.target.value as Every)}>
@@ -40,6 +42,7 @@ export function RepeatField({ form, errors, min }: { form: ReturnType<typeof use
         <option value="day">Every day</option>
         <option value="week">Every week</option>
         <option value="month">Every month</option>
+        {!shared && <option value="year">Every year</option>}
       </Select>
       {form.every === 'week' && <WeekdayPicker id="weekdays" label="On these days" value={form.weekdays} onChange={form.setPicked} error={errors.weekdays} />}
       {form.every !== 'never' && <Field id="until" type="date" label="Last day (optional)" min={min} value={form.until} onChange={(e) => form.setUntil(e.target.value)} error={errors.until} />}

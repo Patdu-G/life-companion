@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import { SwitchRow } from '../components/SwitchRow'
 import { Card, PageHeader } from '../components/ui'
 import { MAX_TABS, MODULES, type ModuleId } from '../lib/modules'
 import { usePreferences } from '../lib/preferences'
 
 export function YourTabs() {
   const { preferences, update } = usePreferences()
-  const { tabs } = preferences
+  const { tabs, hidden } = preferences
   const [full, setFull] = useState(false)
 
   const toggle = (id: ModuleId) => {
@@ -20,22 +21,14 @@ export function YourTabs() {
       <PageHeader title="Your tabs" back={{ to: '/settings', label: 'Settings' }} />
       <p className="text-muted">Today and More are always there. Pick up to three others for the bottom of your phone screen.</p>
       <Card>
-        {MODULES.map((m) => (
-          <button key={m.id} type="button" role="switch" aria-checked={tabs.includes(m.id)} onClick={() => toggle(m.id)} className="group flex min-h-16 w-full items-center gap-3 rounded-control py-2 text-left">
-            <span className="flex-1">
-              <span className="block text-row">{m.name}</span>
-              <span className="block text-caption text-muted">{m.note}</span>
-            </span>
-            <span aria-hidden="true" className="flex h-8 w-13 shrink-0 items-center rounded-full border-2 border-control px-1 transition-colors group-aria-checked:border-accent group-aria-checked:bg-accent">
-              <span className="size-5 rounded-full bg-control transition-transform group-aria-checked:translate-x-5 group-aria-checked:bg-surface motion-reduce:transition-none" />
-            </span>
-          </button>
+        {MODULES.filter((m) => !hidden.includes(m.id)).map((m) => (
+          <SwitchRow key={m.id} title={m.name} note={m.note} on={tabs.includes(m.id)} onToggle={() => toggle(m.id)} />
         ))}
       </Card>
       <div role="status">
         {full && <p className="rounded-control bg-accent-soft p-4 text-row">You already have three. Turn one off first.</p>}
       </div>
-      <p className="text-caption text-muted">Anything you turn off stays in More. Nothing is deleted.</p>
+      <p className="text-caption text-muted">Anything you turn off stays in More. To hide something completely, use Areas you use in Settings.</p>
     </>
   )
 }

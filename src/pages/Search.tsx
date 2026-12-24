@@ -4,6 +4,7 @@ import { useLocation, useNavigationType } from 'react-router-dom'
 import { Button, Card, Field, LinkRow, PageHeader } from '../components/ui'
 import { backTo } from '../lib/back'
 import { dayOf, useNow } from '../lib/dates'
+import { usePreferences } from '../lib/preferences'
 import { around, markWords, prepare, readEverything, search, wordsOf, type Found, type Group } from '../lib/search'
 
 /** How many each group shows at first. */
@@ -15,6 +16,7 @@ let last = { typed: '', all: [] as Group[], scroll: 0, from: '/' }
 
 export function Search() {
   const today = dayOf(useNow())
+  const { hidden } = usePreferences().preferences
   const from: string | undefined = useLocation().state?.from
   // Opening Search from a screen starts a new one. Coming back from a result doesn't.
   const isNew = useNavigationType() === 'PUSH' && !!from
@@ -22,7 +24,7 @@ export function Search() {
   const [typed, setTyped] = useState(start.typed)
   const [all, setAll] = useState(start.all)
 
-  const everything = useLiveQuery(() => readEverything(today), [today])
+  const everything = useLiveQuery(() => readEverything(today, hidden), [today, hidden])
   const ready = useMemo(() => everything && prepare(everything), [everything])
   const asked = useDeferredValue(typed)
   const words = useMemo(() => wordsOf(asked), [asked])
@@ -50,7 +52,7 @@ export function Search() {
       <form role="search" onSubmit={(event) => { event.preventDefault(); (document.activeElement as HTMLElement | null)?.blur() }}>
         <Field id="words" type="search" label="Find a word" value={typed} onChange={(e) => change(e.target.value)} maxLength={100} autoComplete="off" autoCapitalize="none" enterKeyHint="search" autoFocus={isNew} />
         <p role="status" className="mt-3 text-muted wrap-anywhere">
-          {!words.length ? 'Look through your tasks, plans, school, journal, goals, money and Home. Type at least two letters.'
+          {!words.length ? 'Look through your tasks, plans, school, journal, goals, people, money and Home. Type at least two letters.'
             : !groups ? ''
             : count ? `${count} found`
             : `Nothing found for "${asked.trim()}". Try fewer words, or only part of one.`}

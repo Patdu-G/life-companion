@@ -1,9 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useSearchParams } from 'react-router-dom'
+import { Icon } from '../components/Icon'
 import { SkyHeader } from '../components/Sky'
 import { SlotRow } from '../components/SlotRow'
 import { Button, ButtonLink, Card, LinkRow, Pair, Segmented, StepLink } from '../components/ui'
 import { addDays, dayOf, formatDay, formatMonth, formatMonthDay, formatWeekday, formatTime, monthOf, readDay, shortWhen, useNow, weekOf } from '../lib/dates'
+import { usePreferences } from '../lib/preferences'
 import { repeatText } from '../lib/repeats'
 import { allSubjects, itemsByDay, type DayItems } from '../lib/db'
 
@@ -32,7 +34,8 @@ export function Calendar() {
   const isCurrent = first <= today && today <= last
   // This week also lists everything after it, so nothing planned stays out of sight.
   const until = view === 'week' && isCurrent ? FAR_AHEAD : last
-  const items = useLiveQuery(() => itemsByDay(first, until, today, last), [first, last, until, today])
+  const { hidden } = usePreferences().preferences
+  const items = useLiveQuery(() => itemsByDay(first, until, today, last, hidden), [first, last, until, today, hidden])
 
   const address = (change: { view?: View; at?: string; day?: string }) => {
     const next = new URLSearchParams()
@@ -104,15 +107,16 @@ export function Calendar() {
 /** The next thing after today, because Today already answers what's on now. */
 function NextUp({ today }: { today: string }) {
   const tomorrow = addDays(today, 1)
+  const { hidden } = usePreferences().preferences
   const next = useLiveQuery(async () => {
-    const items = await itemsByDay(tomorrow, addDays(today, LOOK_AHEAD), today)
+    const items = await itemsByDay(tomorrow, addDays(today, LOOK_AHEAD), today, undefined, hidden)
     const day = Object.keys(items).sort()[0]
     return day ? { day, ...items[day] } : null
-  }, [today])
+  }, [today, hidden])
   if (!next) return <SkyHeader title="Calendar" big={next === null ? 'All clear' : ' '} text={next === null ? 'Nothing planned in the next two weeks' : undefined} />
   const [slot] = next.schedule
   const due = next.deadlines[0] ?? next.goals[0]
-  const text = slot ? `${slot.title}, ${formatTime(slot.start)}` : due ? `${due.title} is due` : next.tasks[0]?.title
+  const text = slot ? `${slot.title}, ${formatTime(slot.start)}` : due ? `${due.title} is due` : next.occasions[0]?.title ?? next.tasks[0]?.title
   return <SkyHeader title="Calendar" big={shortWhen(next.day, today)} text={text} />
 }
 
@@ -125,7 +129,7 @@ function DayLink({ day, to, today, selected, items, showWeekday, column }: {
   showWeekday: boolean
   column?: number
 }) {
-  const count = items ? items.schedule.length + items.tasks.length : 0
+  const count = items ? items.schedule.length + items.tasks.length + items.occasions.length : 0
   const due = items ? [...items.deadlines, ...items.goals].filter((d) => !d.doneOn).length : 0
   const look = selected
     ? 'bg-accent text-surface'
@@ -141,9 +145,10 @@ function DayLink({ day, to, today, selected, items, showWeekday, column }: {
       style={column ? { gridColumnStart: column } : undefined}
       className={`flex min-w-0 flex-col items-center justify-center rounded-control transition-colors ${showWeekday ? 'min-h-19' : 'min-h-12'} ${look}`}
     >
-      {showWeekday && <span className="text-tab">{formatWeekday(day, 'short')}</span>}
-      <span className={showWeekday ? 'text-[length:min(1.0625rem,6.5vw)] leading-normal font-bold' : 'text-date'}>{Number(day.slice(8))}</span>
-      <span className="flex h-2 items-center gap-1">
+      {/* The label says the same in full. */}
+      {showWeekday && <span aria-hidden="true" className="text-tab">{formatWeekday(day, 'short')}</span>}
+      <span aria-hidden="true" className={showWeekday ? 'text-[length:min(1.0625rem,6.5vw)] leading-normal font-bold' : 'text-date'}>{Number(day.slice(8))}</span>
+      <span aria-hidden="true" className="flex h-2 items-center gap-1">
         {count > 0 && <span className={`size-1.5 rounded-full ${selected ? 'bg-surface' : 'bg-support'}`} />}
         {due > 0 && <span className={`size-1.5 rotate-45 ${selected ? 'bg-surface' : 'bg-accent'}`} />}
       </span>
@@ -179,6 +184,14 @@ function Items({ items, day, today, from }: { items: DayItems; day: string; toda
               <span className="block text-row wrap-anywhere group-hover:underline">{g.title}</span>
               {!g.doneOn && <span className="block text-caption text-muted">Finish by this day</span>}
             </span>
+          </Link>
+        </li>
+      ))}
+      {items.occasions.map((o) => (
+        <li key={o.key}>
+          <Link to={`/people/${o.personId}`} state={{ from }} className="group flex min-h-14 flex-wrap items-center gap-x-3 rounded-control px-3 py-2">
+            <span className="w-18 shrink-0 text-caption font-bold text-accent"><Icon name="gift" className="size-5" /></span>
+            <span className="min-w-0 flex-[1_1_8rem] text-row wrap-anywhere group-hover:underline">{o.title}</span>
           </Link>
         </li>
       ))}
@@ -258,7 +271,8 @@ function DayList({ days, items, today, isCurrent, view, from }: {
     </Card>
   )
   const later = listed.filter((day) => day > last)
-  const hasClasses = useLiveQuery(async () => (await allSubjects()).some((s) => s.classTimes.length > 0))
+  const { hidden } = usePreferences().preferences
+  const hasClasses = useLiveQuery(async () => !hidden.includes('school') && (await allSubjects()).some((s) => s.classTimes.length > 0), [hidden])
   const free = view === 'week' ? days.filter((day) => day > today && !items[day]) : []
   return (
     <>

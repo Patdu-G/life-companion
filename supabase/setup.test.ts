@@ -4,7 +4,7 @@ import { beforeAll, expect, test } from 'vitest'
 import { GAB, MOM, setupSql, startAccount } from './testAccount'
 
 const ENTRY = '00000000-0000-4000-8000-00000000000a'
-const TABLES = ['tasks', 'plans', 'subjects', 'deadlines', 'notes', 'entries', 'goals', 'ledger', 'bills', 'savings', 'limits', 'preferences']
+const TABLES = ['tasks', 'plans', 'subjects', 'deadlines', 'notes', 'entries', 'goals', 'people', 'ledger', 'bills', 'savings', 'limits', 'preferences']
 let pg: PGlite
 let as: Awaited<ReturnType<typeof startAccount>>['as']
 

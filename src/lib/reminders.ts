@@ -1,5 +1,5 @@
 import { addDays, daysBetween, formatTime, weekdayOf } from './dates'
-import { daysOn, type Repeat } from './repeats'
+import { daysOn, yearly, type Repeat } from './repeats'
 
 // Works out which reminders a person should get right now, and what they say. It runs on the server
 // (see supabase/functions/remind), because a closed app can't look at the clock.
@@ -25,6 +25,8 @@ export type Person = {
   todo: Dated[]
   /** School deadlines and bills, which also get a warning ahead. */
   due: Dated[]
+  /** Birthdays and other yearly days, as 'MM-DD'. Missing until the database has them. */
+  yearly?: Dated[]
   plans: Timed[]
   subjects: Subject[]
   /** Recent days with something written in the journal. The words themselves never leave the database. */
@@ -34,6 +36,8 @@ export type Person = {
 export type Reminder = { key: string; title: string; body: string; url: string }
 
 const WARN_DAYS = [3, 1]
+/** Birthdays get a week, so there's time to find a gift. */
+const BIRTHDAY_DAYS = [7, 1]
 const LATE_DAYS = 7
 /** A summary that couldn't go out on time can still go out this many minutes later. */
 const GRACE = 30
@@ -74,9 +78,16 @@ export function remindersFor(person: Person, now: Date): Reminder[] {
   const open = dueToday.length + late.length
 
   if (isTime(person.morning)) {
-    const ahead = WARN_DAYS.map((days): [string, Dated[]] => [days === 1 ? 'Tomorrow' : `In ${days} days`, person.due.filter((thing) => thing.day === addDays(today, days))]).reverse()
-    const body = lines([['Today', dueToday], ['Late', late], ...ahead])
-    if (body) found.push({ key: `morning ${today} ${person.morning}`, title: open ? `${count(open)} for today` : 'Coming up', body, url: '/' })
+    const yearlyOn = (day: string) => (person.yearly ?? []).filter((date) => daysOn(yearly(date.day), day, day).length > 0)
+    const birthdays = yearlyOn(today)
+    const ahead = [1, 3, 7].map((days): [string, Dated[]] => {
+      const day = addDays(today, days)
+      return [days === 1 ? 'Tomorrow' : days === 7 ? 'In a week' : `In ${days} days`, [
+        ...(BIRTHDAY_DAYS.includes(days) ? yearlyOn(day) : []), ...(WARN_DAYS.includes(days) ? person.due.filter((thing) => thing.day === day) : []),
+      ]]
+    })
+    const body = lines([['Today', [...birthdays, ...dueToday]], ['Late', late], ...ahead])
+    if (body) found.push({ key: `morning ${today} ${person.morning}`, title: open ? `${count(open)} for today` : birthdays.length ? 'A day to remember' : 'Coming up', body, url: '/' })
   }
   if (isTime(person.evening) && open) {
     found.push({ key: `evening ${today} ${person.evening}`, title: `${count(open)} still open`, body: lines([['Today', dueToday], ['Late', late]]), url: '/' })

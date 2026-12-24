@@ -107,3 +107,14 @@ test('a repeating plan shows on its days except skipped ones, and can stop', asy
   expect([await on(MON), await on('2026-12-28')]).toEqual([1, 0])
   expect((await scheduleForDay(MON))[0].to).toBe(`/plans/${id}?day=${MON}`)
 })
+
+test('yearly ones come once a year, even when a year is skipped, and tick on to the next', async () => {
+  const leap: Repeat = { every: 'year', month: 2, monthDay: 29, until: null }
+  expect(daysOn(leap, '2026-01-01', '2028-12-31')).toEqual(['2026-02-28', '2027-02-28', '2028-02-29'])
+  expect(firstOn(leap, '2026-01-01', ['2026-02-28'])).toBe('2027-02-28')
+  expect(firstOn({ ...leap, until: '2026-02-01' }, '2026-01-01')).toBeNull()
+  expect([repeatText(leap), sameRepeat(leap, { ...leap }), sameRepeat(leap, { ...leap, month: 3 })]).toEqual(['Every February 29', true, false])
+  const id = await addTask({ title: 'Renew license', day: '2026-02-28', repeat: leap })
+  await tickTask(id, '2026-02-28')
+  expect(await waiting('2027-12-31')).toEqual(['2027-02-28'])
+})

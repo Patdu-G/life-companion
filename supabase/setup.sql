@@ -94,6 +94,23 @@ create table if not exists public.goals (
   synced_at timestamptz not null default now()
 );
 
+-- People to remember. birthday and the days in dates are 'MM-DD', because no birth year is asked.
+-- reply_since says since when someone has been waiting for an answer.
+create table if not exists public.people (
+  id uuid primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  title text not null,
+  birthday text check (birthday ~ '^\d\d-\d\d$'),
+  dates jsonb not null default '[]',
+  reply_since date,
+  reply_note text not null default '',
+  replied_on date,
+  created_at timestamptz not null,
+  updated_at timestamptz not null,
+  deleted_at timestamptz,
+  synced_at timestamptz not null default now()
+);
+
 -- Money in and spending, in whole centavos.
 create table if not exists public.ledger (
   id uuid primary key,
@@ -163,6 +180,8 @@ create table if not exists public.preferences (
 );
 
 alter table public.preferences add column if not exists name text not null default '';
+-- Parts of the app this person doesn't use. Nothing is reminded about them either.
+alter table public.preferences add column if not exists hidden jsonb not null default '[]';
 
 -- Added after the first version: tasks and plans that repeat.
 alter table public.tasks add column if not exists repeat_rule jsonb;
@@ -186,7 +205,7 @@ end $$;
 do $$
 declare name text;
 begin
-  foreach name in array array['tasks', 'plans', 'subjects', 'deadlines', 'notes', 'entries', 'goals', 'ledger', 'bills', 'savings', 'limits', 'preferences'] loop
+  foreach name in array array['tasks', 'plans', 'subjects', 'deadlines', 'notes', 'entries', 'goals', 'people', 'ledger', 'bills', 'savings', 'limits', 'preferences'] loop
     execute format('alter table public.%I enable row level security', name);
     execute format('drop policy if exists "Only your own" on public.%I', name);
     execute format('create policy "Only your own" on public.%I for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))', name);
@@ -459,27 +478,33 @@ begin
     'keys', (select jsonb_build_object('public', public_key, 'private', private_key) from public.push_keys),
     'tests', tests,
     'people', (select coalesce(jsonb_agg(jsonb_build_object(
-      'id', r.user_id, 'timezone', r.timezone, 'morning', r.morning, 'evening', r.evening, 'journal', r.journal, 'before', r.before_start,
+      'id', r.user_id, 'timezone', r.timezone, 'morning', r.morning, 'evening', r.evening, 'journal', case when h.hidden ? 'journal' then null else r.journal end, 'before', r.before_start,
       'devices', (select jsonb_agg(to_jsonb(d)) from (select endpoint, p256dh, auth from public.pushes where user_id = r.user_id order by created_at desc limit 10) d),
       'todo', (select coalesce(jsonb_agg(to_jsonb(t) order by t.day, t.title), '[]') from (
         select title, day from public.tasks where user_id = r.user_id and deleted_at is null and done_on is null and day between first and last
         union all
         select c.title, c.day from public.chores c join public.members m on m.family_id = c.family_id and m.user_id = r.user_id
-          where c.for_id = r.user_id and c.deleted_at is null and c.done_on is null and c.day between first and last) t),
+          where c.for_id = r.user_id and c.deleted_at is null and c.done_on is null and c.day between first and last and not h.hidden ? 'home') t),
       'due', (select coalesce(jsonb_agg(to_jsonb(t) order by t.day, t.title), '[]') from (
-        select d.title, d.day from public.deadlines d where d.user_id = r.user_id and d.deleted_at is null and d.done_on is null and d.day between first and last
+        select d.title, d.day from public.deadlines d where d.user_id = r.user_id and d.deleted_at is null and d.done_on is null and d.day between first and last and not h.hidden ? 'school'
           and (d.subject_id is null or exists (select 1 from public.subjects s where s.id = d.subject_id and s.user_id = r.user_id and s.deleted_at is null))
         union all
-        select title, day from public.bills where user_id = r.user_id and deleted_at is null and done_on is null and day between first and last
+        select title, day from public.bills where user_id = r.user_id and deleted_at is null and done_on is null and day between first and last and not h.hidden ? 'money'
         union all
         select b.title, b.day from public.housebills b join public.members m on m.family_id = b.family_id and m.user_id = r.user_id
-          where b.deleted_at is null and b.done_on is null and b.day between first and last) t),
+          where b.deleted_at is null and b.done_on is null and b.day between first and last and not h.hidden ? 'home') t),
+      'yearly', (select coalesce(jsonb_agg(to_jsonb(t) order by t.day, t.title), '[]') from (
+        select title || '''s birthday' as title, birthday as day from public.people where user_id = r.user_id and deleted_at is null and birthday is not null and not h.hidden ? 'people'
+        union all
+        select (d.value->>'title') || ', ' || p.title, d.value->>'day' from public.people p, jsonb_array_elements(p.dates) d where p.user_id = r.user_id and p.deleted_at is null and not h.hidden ? 'people') t),
       'plans', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'title', title, 'day', day, 'start', start_time, 'repeat', repeat_rule, 'skipped', skipped)), '[]')
         from public.plans where user_id = r.user_id and deleted_at is null and day <= last and (day >= first or jsonb_typeof(repeat_rule) = 'object')),
       'subjects', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'title', title, 'firstDay', first_day, 'lastDay', last_day, 'skipped', skipped, 'classTimes', class_times)), '[]')
-        from public.subjects where user_id = r.user_id and deleted_at is null and first_day <= last and (last_day is null or last_day >= first)),
+        from public.subjects where user_id = r.user_id and deleted_at is null and not h.hidden ? 'school' and first_day <= last and (last_day is null or last_day >= first)),
       'written', (select coalesce(jsonb_agg(day), '[]') from public.entries where user_id = r.user_id and deleted_at is null and day >= first and btrim(text) <> '')
-    )), '[]') from public.reminders r where exists (select 1 from public.pushes p where p.user_id = r.user_id)));
+    )), '[]') from public.reminders r
+      cross join lateral (select coalesce((select hidden from public.preferences where user_id = r.user_id), '[]') as hidden) h
+      where exists (select 1 from public.pushes p where p.user_id = r.user_id)));
 end $$;
 
 -- Keeps the first keys ever made. New ones would silently turn off every device.

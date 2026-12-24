@@ -58,6 +58,7 @@ await fetch(B + '/check?down=0')
 const soon = new Date(Date.now() + 25 * 60000),
   hm = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
 if (soon.getDate() === new Date().getDate() && hm(soon) < '23:50') {
+  await call() // Anything else due right now, such as the journal at 9 PM, goes out first.
   const before = (await sentTo()).length
   await alex.go('/plans/new', 'Add')
   await alex.set('title', 'Gym')

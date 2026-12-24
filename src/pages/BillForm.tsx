@@ -88,7 +88,7 @@ function Form({ bill, family, from }: { bill?: Bill | HouseBill; family?: Family
       {!paid ? (
         <>
           <Field id="day" type="date" label="Pay by" value={due} onChange={(e) => setDue(e.target.value)} error={errors.day} />
-          <RepeatField form={repeats} errors={errors} min={due || today} />
+          <RepeatField form={repeats} errors={errors} min={due || today} shared={!!family} />
           {repeats.repeat && <p className="text-caption text-muted">The next one comes after you mark this one as paid.</p>}
         </>
       ) : (

@@ -15,6 +15,7 @@ const COLUMNS = {
   notes: { subjectId: 'subject_id', title: 'title', text: 'text' },
   entries: { day: 'day', mood: 'mood', text: 'text' },
   goals: { title: 'title', finishBy: 'finish_by', doneOn: 'done_on' },
+  people: { title: 'title', birthday: 'birthday', dates: 'dates', replySince: 'reply_since', replyNote: 'reply_note', repliedOn: 'replied_on' },
   // Not called money, because Postgres has a type with that name.
   ledger: { kind: 'kind', amount: 'amount', category: 'category', note: 'note', day: 'day', forId: 'for_id' },
   bills: { title: 'title', amount: 'amount', day: 'day', repeat: 'repeat_rule', doneOn: 'done_on' },

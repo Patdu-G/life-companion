@@ -1,6 +1,6 @@
 import type { Table } from 'dexie'
-import { formatDay, formatTime, readDay, WEEKDAYS } from './dates'
-import { after, db, mixIds, type Bill, type Entry, type Goal, type Limit, type Chore, type HouseBill, type Item, type Money, type NamedList, type Note, type Deadline, type Plan, type Saved, type Savings, type Subject, type Task } from './db'
+import { formatDay, formatMonthName, formatTime, readDay, WEEKDAYS } from './dates'
+import { after, db, mixIds, type Bill, type Entry, type Goal, type Limit, type Chore, type HouseBill, type Item, type Money, type NamedList, type Note, type Deadline, type Person, type Plan, type Saved, type Savings, type Subject, type Task } from './db'
 import { GROCERIES, THINGS } from './home'
 import { categoryName, formatAmount, isSavings } from './money'
 import { MOODS } from './moods'
@@ -13,7 +13,7 @@ const APP = 'life-companion'
 const VERSION = 1
 
 type Rows = {
-  tasks: Task[]; plans: Plan[]; subjects: Subject[]; deadlines: Deadline[]; notes: Note[]; entries: Entry[]; goals: Goal[]; ledger: Money[]
+  tasks: Task[]; plans: Plan[]; subjects: Subject[]; deadlines: Deadline[]; notes: Note[]; entries: Entry[]; goals: Goal[]; people: Person[]; ledger: Money[]
   bills: Bill[]; savings: Savings[]; limits: Limit[]
 }
 /** owner is the account it came from, or null when nobody was signed in. */
@@ -54,6 +54,7 @@ const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;'
 const safe = (text: string) => text.replace(/[&<>"]/g, (c) => ESCAPES[c])
 const fullDay = (day: string) => `${formatDay(day)}, ${day.slice(0, 4)}`
 const section = (title: string, body: string) => (body ? `<h2>${title}</h2>\n${body}\n` : '')
+const yearlyDay = (monthDay: string) => `${formatMonthName(Number(monthDay.slice(0, 2)))} ${Number(monthDay.slice(3))}`
 const list = (items: string[]) => (items.length ? `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>` : '')
 const words = (text: string) => (text ? `<p class="words">${safe(text)}</p>` : '')
 const byDay = (a: { day: string | null }, b: { day: string | null }) => (b.day ?? '').localeCompare(a.day ?? '')
@@ -77,7 +78,7 @@ function homeText({ names, items, lists, chores, bills }: SharedHome) {
 
 /** The backup as a page to read, newest first, with the entries themselves at the end for restoring. */
 export function toPage(backup: Backup, name: string, home: SharedHome | null = null) {
-  const { tasks, plans, subjects, deadlines, notes, entries, goals, ledger, bills, savings, limits } = backup.rows
+  const { tasks, plans, subjects, deadlines, notes, entries, goals, people, ledger, bills, savings, limits } = backup.rows
   const taskText = (t: Task) =>
     [safe(t.title), t.doneOn ? `done ${fullDay(t.doneOn)}` : t.day && `for ${fullDay(t.day)}`, t.repeat && repeatText(t.repeat).toLowerCase()].filter(Boolean).join(', ')
   const deadlineText = (d: Deadline) => `${safe(d.title)}, due ${fullDay(d.day)}${d.doneOn ? ', done' : ''}`
@@ -94,6 +95,8 @@ export function toPage(backup: Backup, name: string, home: SharedHome | null = n
     section('Tasks', list(tasks.filter((t) => !t.goalId || !goalIds.has(t.goalId)).sort(byDay).map(taskText))),
     section('Plans', list([...plans].sort(byDay).map((p) =>
       `${safe(p.title)}, ${p.repeat ? `${repeatText(p.repeat).toLowerCase()} from ` : ''}${fullDay(p.day)}, ${formatTime(p.start)} to ${formatTime(p.end)}`))),
+    section('People', list([...people].sort((a, b) => a.title.localeCompare(b.title)).map((p) =>
+      [safe(p.title), p.birthday && `birthday ${yearlyDay(p.birthday)}`, ...p.dates.map((d) => `${safe(d.title)} ${yearlyDay(d.day)}`), p.replySince && !p.repliedOn && `waiting for a reply${p.replyNote ? ` about ${safe(p.replyNote)}` : ''}`].filter(Boolean).join(', ')))),
     section('Money', list([...ledger].sort(byDay).map((m) =>
       `${fullDay(m.day)}: ${isSavings(m) ? (m.kind === 'in' ? 'took out' : 'saved') : m.kind === 'in' ? 'received' : 'spent'} ${formatAmount(m.amount)}, ${categoryName(m.kind, m.category)}${m.note ? `, ${safe(m.note)}` : ''}`))),
     section('Bills', list([...bills].sort(byDay).map((b) =>
@@ -143,6 +146,7 @@ const id: Check = (v) => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}
 const moment: Check = (v) => typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(v) && !Number.isNaN(Date.parse(v))
 const weekday: Check = (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 7
 const money: Check = (v) => Number.isSafeInteger(v) && (v as number) > 0
+const monthDay: Check = (v) => typeof v === 'string' && readDay(`2024-${v}`) !== null
 const listOf = (check: Check): Check => (v) => Array.isArray(v) && v.every(check)
 const maybe = (check: Check): Check => (v) => v === null || v === undefined || check(v)
 const shaped = (shape: Record<string, Check>): Check => (v) =>
@@ -150,7 +154,8 @@ const shaped = (shape: Record<string, Check>): Check => (v) =>
 const repeat: Check = (v) => shaped({ until: maybe(day) })(v) && (
   shaped({ every: (e) => e === 'day' })(v) ||
   shaped({ every: (e) => e === 'week', weekdays: (w) => listOf(weekday)(w) && (w as unknown[]).length > 0 })(v) ||
-  shaped({ every: (e) => e === 'month', monthDay: (m) => Number.isInteger(m) && (m as number) >= 1 && (m as number) <= 31 })(v))
+  shaped({ every: (e) => e === 'month', monthDay: (m) => Number.isInteger(m) && (m as number) >= 1 && (m as number) <= 31 })(v) ||
+  shaped({ every: (e) => e === 'year', month: (m) => Number.isInteger(m) && (m as number) >= 1 && (m as number) <= 12, monthDay: (m) => Number.isInteger(m) && (m as number) >= 1 && (m as number) <= 31 })(v))
 const SHAPES: Record<TableName, Record<string, Check>> = {
   tasks: { title: text, day: maybe(day), doneOn: maybe(day), goalId: maybe(id), order: maybe(Number.isInteger), repeat: maybe(repeat) },
   plans: { title: text, day, start: clock, end: clock, repeat: maybe(repeat), skipped: maybe(listOf(day)) },
@@ -159,6 +164,7 @@ const SHAPES: Record<TableName, Record<string, Check>> = {
   notes: { subjectId: id, title: text, text },
   entries: { day, mood: (v) => v === null || MOODS.some((m) => m.id === v), text },
   goals: { title: text, finishBy: maybe(day), doneOn: maybe(day) },
+  people: { title: text, birthday: maybe(monthDay), dates: listOf(shaped({ title: text, day: monthDay })), replySince: maybe(day), replyNote: text, repliedOn: maybe(day) },
   ledger: { kind: (v) => v === 'in' || v === 'out', amount: money, category: text, note: text, day, forId: maybe(id) },
   bills: { title: text, amount: money, day, repeat: maybe(repeat), doneOn: maybe(day) },
   savings: { title: text, target: money, finishBy: maybe(day), doneOn: maybe(day) },

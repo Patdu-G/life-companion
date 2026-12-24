@@ -8,4 +8,4 @@ You need to do this once, after [sign-in](sign-in-setup.md) works. It fits in Su
 4. Put the app online again (see [going-online.md](going-online.md)).
 5. In the app, open **Settings > Reminders**, turn them on and tap **Send me a test**. On an iPhone this only works from the home screen app.
 
-If `src/lib/reminders.ts` or `supabase/functions/remind` changes later, repeat steps 1 and 3.
+If `src/lib/reminders.ts`, `src/lib/repeats.ts` or `supabase/functions/remind` changes later, repeat steps 1 and 3. If `supabase/setup.sql` changes, repeat steps 1 and 2, before the app goes online.

@@ -3,6 +3,7 @@ import { Shell } from './components/Shell'
 import { useAccount } from './lib/account'
 import { useSync } from './lib/SyncProvider'
 import { Appearance } from './pages/Appearance'
+import { Areas } from './pages/Areas'
 import { BackupPage } from './pages/Backup'
 import { Calendar } from './pages/Calendar'
 import { DeadlineForm } from './pages/DeadlineForm'
@@ -26,8 +27,11 @@ import { MoneyLimits } from './pages/MoneyLimits'
 import { Moods } from './pages/Moods'
 import { More } from './pages/More'
 import { NoteForm } from './pages/NoteForm'
+import { People } from './pages/People'
+import { PersonForm } from './pages/PersonForm'
 import { PlanForm } from './pages/PlanForm'
 import { Reminders } from './pages/Reminders'
+import { ReplyForm } from './pages/ReplyForm'
 import { SavingsForm } from './pages/SavingsForm'
 import { SavingsPage } from './pages/SavingsPage'
 import { School } from './pages/School'
@@ -76,6 +80,10 @@ function Screens() {
         <Route path="goals/new" element={<GoalForm />} />
         <Route path="goals/:id" element={<GoalPage />} />
         <Route path="goals/:id/edit" element={<GoalForm />} />
+        <Route path="people" element={<People />} />
+        <Route path="people/new" element={<PersonForm />} />
+        <Route path="people/reply" element={<ReplyForm />} />
+        <Route path="people/:id" element={<PersonForm />} />
         <Route path="home" element={<Home />} />
         <Route path="home/family" element={<FamilyPage />} />
         <Route path="home/chores/new" element={<ChoreForm />} />
@@ -99,6 +107,7 @@ function Screens() {
         <Route path="more" element={<More />} />
         <Route path="settings" element={<Settings />} />
         <Route path="settings/appearance" element={<Appearance />} />
+        <Route path="settings/areas" element={<Areas />} />
         <Route path="settings/backup" element={<BackupPage />} />
         <Route path="settings/install" element={<Install />} />
         <Route path="settings/name" element={<YourName />} />
