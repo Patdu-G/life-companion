@@ -1,7 +1,7 @@
 import type { Table } from 'dexie'
 import { formatDay, formatMonthName, formatTime, readDay, WEEKDAYS } from './dates'
 import { after, db, mixIds, type Bill, type Entry, type Goal, type Health, type Limit, type Chore, type HouseBill, type Item, type Money, type NamedList, type Note, type Deadline, type Person, type Plan, type Saved, type Savings, type Subject, type Task } from './db'
-import { formatLength, glasses, mealName } from './health'
+import { formatLength, glasses, mealName, MEALS } from './health'
 import { GROCERIES, THINGS } from './home'
 import { categoryName, formatAmount, isSavings } from './money'
 import { MOODS } from './moods'
@@ -79,7 +79,10 @@ function homeText({ names, items, lists, chores, bills }: SharedHome) {
 
 /** One line for each day. Every device counts its own water, so it's added up here. */
 function healthText(rows: Health[]) {
-  const sorted = [...rows].sort(byDay)
+  // Within a day: the night, meals from breakfast on, then workouts. The rows themselves come in no order.
+  const kinds = ['sleep', 'meal', 'workout', 'water']
+  const place = (row: Health) => kinds.indexOf(row.kind) * 10 + MEALS.findIndex((meal) => meal.id === row.part)
+  const sorted = [...rows].sort((a, b) => byDay(a, b) || place(a) - place(b) || a.createdAt.localeCompare(b.createdAt))
   return [...new Set(sorted.map((row) => row.day))].map((day) => {
     const all = sorted.filter((row) => row.day === day)
     const water = all.reduce((sum, row) => (row.kind === 'water' ? sum + (row.amount ?? 0) : sum), 0)

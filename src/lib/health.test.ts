@@ -81,11 +81,14 @@ test('meals and workouts can be found, and hidden with the area', async () => {
 test('a backup holds Health, one line for each day', async () => {
   await changeWater(DAY, 1); await changeWater(DAY, 1)
   await addHealth({ kind: 'water', day: DAY, amount: 3, note: 'the laptop' })
-  await saveSleep(DAY, { start: '23:00', end: '06:30', amount: 450, part: 'good' })
+  // Added out of order on purpose. The file still reads like the day went.
+  await addHealth({ kind: 'workout', day: DAY, title: 'Walk', amount: 30 })
   await addHealth({ kind: 'meal', day: DAY, part: 'lunch', title: '<b>Adobo</b>' })
+  await addHealth({ kind: 'meal', day: DAY, part: 'breakfast', title: 'Eggs' })
+  await saveSleep(DAY, { start: '23:00', end: '06:30', amount: 450, part: 'good' })
   await night('2026-12-22', 420)
   const page = toPage(await makeBackup(null), '')
-  expect(page).toContain('<li>Wednesday, December 23, 2026: 5 glasses. slept 7 h 30 min (11:00 PM to 6:30 AM), felt good. lunch: &lt;b&gt;Adobo&lt;/b&gt;</li>')
+  expect(page).toContain('<li>Wednesday, December 23, 2026: 5 glasses. slept 7 h 30 min (11:00 PM to 6:30 AM), felt good. breakfast: Eggs. lunch: &lt;b&gt;Adobo&lt;/b&gt;. Walk for 30 min</li>')
   expect(page).toContain('<li>Tuesday, December 22, 2026: slept 7 h</li>')
   const before = await db.health.orderBy('id').toArray()
   await db.health.clear()

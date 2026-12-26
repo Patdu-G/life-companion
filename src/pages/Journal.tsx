@@ -25,7 +25,8 @@ export function Journal() {
 
   const entries = useLiveQuery(() => entriesBetween(first, last), [first, last])
   const todays = useLiveQuery(async () => (await entriesBetween(today, today)).at(0) ?? null, [today])
-  const past = entries?.filter((e) => e.day !== today).reverse()
+  // The hills already show every mood, so the list is for days with words.
+  const past = entries?.filter((e) => e.day !== today && e.text.trim()).reverse()
 
   // Weeks that haven't started yet stay out of the landscape.
   const lastShown = weekOf(isCurrent ? today : last)[6]
@@ -60,7 +61,7 @@ export function Journal() {
       {past && (
         <>
           <Card>
-            <h2 className="text-heading">Past days</h2>
+            <h2 className="text-heading">What you wrote</h2>
             {past.length > 0 ? past.map((entry) => {
               const mood = moodOf(entry.mood)
               return (
@@ -71,11 +72,11 @@ export function Journal() {
                   icon={mood?.icon ?? 'journal'}
                   mood={entry.mood}
                   title={formatDay(entry.day)}
-                  note={firstLine(entry.text) || mood?.feeling || ''}
+                  note={firstLine(entry.text)}
                   oneLine
                 />
               )
-            }) : <p className="mt-1 text-muted">No past entries in {formatMonth(first)}.</p>}
+            }) : <p className="mt-1 text-muted">{isCurrent ? 'Nothing written before today this month.' : `Nothing written in ${formatMonth(first)}.`}</p>}
           </Card>
         </>
       )}

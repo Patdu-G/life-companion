@@ -1,53 +1,62 @@
+import { lazy, useEffect, type ComponentProps, type ComponentType } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { Shell } from './components/Shell'
 import { useAccount } from './lib/account'
 import { useSync } from './lib/SyncProvider'
-import { Appearance } from './pages/Appearance'
-import { Areas } from './pages/Areas'
-import { BackupPage } from './pages/Backup'
-import { Calendar } from './pages/Calendar'
-import { DeadlineForm } from './pages/DeadlineForm'
 import { FirstSteps } from './pages/FirstSteps'
-import { GoalForm } from './pages/GoalForm'
-import { GoalPage } from './pages/GoalPage'
-import { Goals } from './pages/Goals'
-import { BillForm } from './pages/BillForm'
-import { ChoreForm } from './pages/ChoreForm'
-import { FamilyPage } from './pages/Family'
-import { Health } from './pages/Health'
-import { HealthBack } from './pages/HealthBack'
-import { MealForm, SleepForm, WorkoutForm } from './pages/HealthForms'
-import { HealthGoals } from './pages/HealthGoals'
-import { Home } from './pages/Home'
-import { HomeItem } from './pages/HomeItem'
-import { HomeList } from './pages/HomeList'
-import { HomeListForm } from './pages/HomeListForm'
-import { Install } from './pages/Install'
-import { Journal } from './pages/Journal'
-import { JournalEntry, JournalForm } from './pages/JournalEntry'
-import { Money } from './pages/Money'
-import { MoneyForm } from './pages/MoneyForm'
-import { MoneyLimits } from './pages/MoneyLimits'
-import { Moods } from './pages/Moods'
-import { More } from './pages/More'
-import { NoteForm } from './pages/NoteForm'
-import { People } from './pages/People'
-import { PersonForm } from './pages/PersonForm'
-import { PlanForm } from './pages/PlanForm'
-import { Reminders } from './pages/Reminders'
-import { ReplyForm } from './pages/ReplyForm'
-import { SavingsForm } from './pages/SavingsForm'
-import { SavingsPage } from './pages/SavingsPage'
-import { School } from './pages/School'
-import { Search } from './pages/Search'
-import { Settings } from './pages/Settings'
-import { SubjectForm } from './pages/SubjectForm'
-import { SubjectPage } from './pages/SubjectPage'
-import { TaskForm } from './pages/TaskForm'
 import { Today } from './pages/Today'
 import { Welcome } from './pages/Welcome'
-import { YourName } from './pages/YourName'
-import { YourTabs } from './pages/YourTabs'
+
+// Today comes with the app, so it opens fast. The other screens are one more file that loads right after it.
+type Rest = typeof import('./pages/rest')
+const loadRest = () => import('./pages/rest')
+const later = <Name extends keyof Rest>(name: Name) => lazy(async () => ({ default: (await loadRest())[name] as ComponentType<ComponentProps<Rest[Name]>> }))
+const Appearance = later('Appearance')
+const Areas = later('Areas')
+const BackupPage = later('BackupPage')
+const Calendar = later('Calendar')
+const DeadlineForm = later('DeadlineForm')
+const GoalForm = later('GoalForm')
+const GoalPage = later('GoalPage')
+const Goals = later('Goals')
+const BillForm = later('BillForm')
+const ChoreForm = later('ChoreForm')
+const FamilyPage = later('FamilyPage')
+const Health = later('Health')
+const HealthBack = later('HealthBack')
+const MealForm = later('MealForm')
+const SleepForm = later('SleepForm')
+const WorkoutForm = later('WorkoutForm')
+const HealthGoals = later('HealthGoals')
+const Home = later('Home')
+const HomeItem = later('HomeItem')
+const HomeList = later('HomeList')
+const HomeListForm = later('HomeListForm')
+const Install = later('Install')
+const Journal = later('Journal')
+const JournalEntry = later('JournalEntry')
+const JournalForm = later('JournalForm')
+const Money = later('Money')
+const MoneyForm = later('MoneyForm')
+const MoneyLimits = later('MoneyLimits')
+const Moods = later('Moods')
+const More = later('More')
+const NoteForm = later('NoteForm')
+const People = later('People')
+const PersonForm = later('PersonForm')
+const PlanForm = later('PlanForm')
+const Reminders = later('Reminders')
+const ReplyForm = later('ReplyForm')
+const SavingsForm = later('SavingsForm')
+const SavingsPage = later('SavingsPage')
+const School = later('School')
+const Search = later('Search')
+const Settings = later('Settings')
+const SubjectForm = later('SubjectForm')
+const SubjectPage = later('SubjectPage')
+const TaskForm = later('TaskForm')
+const YourName = later('YourName')
+const YourTabs = later('YourTabs')
 
 export function App() {
   const account = useAccount()
@@ -59,6 +68,11 @@ export function App() {
 }
 
 function Screens() {
+  // Once Today is up, get the rest ready so every tap after this is instant.
+  useEffect(() => {
+    const timer = setTimeout(() => { void loadRest().catch(() => {}) }, 500)
+    return () => clearTimeout(timer)
+  }, [])
   return (
     <Routes>
       <Route element={<Shell />}>

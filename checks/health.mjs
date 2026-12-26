@@ -139,7 +139,7 @@ await me.audit('health')
 
 // Today, now that it's used.
 await me.go('/', 'Good morning')
-await me.until('Open Health')
+await me.until('Slept 7 h 30 min')
 await me.click('Add a glass')
 ok('water can be added from Today', (await me.sees('3 of 8 glasses')) && (await me.sees('Slept 7 h 30 min')))
 await me.shot('today')
@@ -226,7 +226,7 @@ for (const [name, place, text] of [
   ['goals', '/health/goals', 'All of them are optional'],
   ['week', '/health/back', 'Sleep next to mood'],
   ['month', '/health/back?month=2026-12', 'You reached both goals on'],
-  ['today', '/', 'Open Health'],
+  ['today', '/', 'Slept 7 h'],
 ]) {
   await me.go(place, text)
   await w(500)

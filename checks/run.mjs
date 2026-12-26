@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { BUILDS, BUILT_FOR, PROJECT } from './places.mjs'
 
-const ALL = ['family', 'chores', 'lists', 'money', 'bills', 'reminders', 'backup', 'search', 'people', 'health', 'update']
+const ALL = ['today', 'family', 'chores', 'lists', 'money', 'bills', 'reminders', 'backup', 'search', 'people', 'health', 'update']
 const asked = process.argv.slice(2)
 const unknown = asked.filter((name) => !ALL.includes(name))
 if (unknown.length) {

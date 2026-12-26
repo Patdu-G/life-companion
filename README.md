@@ -12,7 +12,13 @@ I made it for my family. It had to be simple enough for people who aren't into t
   <img src="docs/images/welcome.png" width="24%" alt="Welcome screen with an illustrated sunrise and a Continue with Google button">
   <img src="docs/images/today.png" width="24%" alt="Today screen with the day drawn as a road through hills">
   <img src="docs/images/journal-dark.png" width="24%" alt="Journal in dark mode, with the month drawn as hills colored by mood">
+  <img src="docs/images/health.png" width="24%" alt="Health screen, with last night's sleep and a lake between hills that fills with every glass of water">
+</p>
+<p>
+  <img src="docs/images/people.png" width="24%" alt="People screen, with the next birthday and a reply to send">
+  <img src="docs/images/money.png" width="24%" alt="Money screen, with what's left and the bills to pay">
   <img src="docs/images/school-dark.png" width="24%" alt="School in dark mode, with deadlines and subjects">
+  <img src="docs/images/home-dark.png" width="24%" alt="Home in dark mode, with shared chores and groceries">
 </p>
 
 <img src="docs/images/desktop.png" alt="Today screen on a computer, with a sidebar instead of bottom tabs">
@@ -21,7 +27,7 @@ I made it for my family. It had to be simple enough for people who aren't into t
 
 ## What it does
 
-- **Today:** the whole day as a winding road, with plans, tasks, chores and bills in order and the sun at the time it is now.
+- **Today:** the whole day as a winding road, with plans, tasks, chores and bills in order and the sun at the time it is now. What's over folds away, and one Add button is always in reach.
 - **Calendar:** a week or month of plans, classes and due dates.
 - **School:** subjects with weekly class times, notes and deadlines.
 - **Journal:** one entry a day with a mood. The month is drawn as hills, taller on better days, and a graph shows moods over time.

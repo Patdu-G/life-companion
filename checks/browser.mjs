@@ -91,10 +91,10 @@ const SAMPLE_CLOCK = `{
 }`
 
 /** Starts what one check needs. Its name is also the folder for its pictures. */
-export async function start(name) {
+export async function start(name, build = 'app') {
   const pictures = path.join(PICTURES, name)
   fs.mkdirSync(pictures, { recursive: true })
-  const server = await serve('app')
+  const server = await serve(build)
   const chrome = await openChrome()
   const B = server.address
   const people = []
@@ -180,14 +180,16 @@ export async function start(name) {
     await fetch(`${B}/check?user=${who}`)
     await go('/', 'Continue with Google')
     await click('Continue with Google')
+    const onToday = () => js(`!!document.querySelector('section[aria-label="Your day"] li')`)
     // A second device of the same person has the answers already.
-    for (let i = 0; i < 130 && !(await has('Are you studying?')) && !(await has('Add a task')); i++) await w(150)
+    for (let i = 0; i < 130 && !(await has('Are you studying?')) && !(await onToday()); i++) await w(150)
     if (await has('Are you studying?')) {
       await click(studying ? 'Yes, add School' : 'No, skip it')
       await until('Start my day')
       await click('Start my day')
     }
-    await until('Add a task')
+    for (let i = 0; i < 130 && !(await onToday()); i++) await w(150)
+    if (!(await onToday())) await giveUp(`${who} gets to Today, but there was: ${await js('document.body.innerText')}`)
     const one = { s, js, errs, size, has, sees, until, click, set, go, sync, shot, audit }
     people.push(one)
     return one

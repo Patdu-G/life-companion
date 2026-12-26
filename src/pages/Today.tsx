@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { AddButton } from '../components/AddButton'
 import { BillRow } from '../components/Bills'
 import { Burst, useFinished } from '../components/Burst'
 import { CheckRow } from '../components/CheckRow'
@@ -14,6 +15,7 @@ import { MoodWeek } from '../components/MoodHills'
 import { ReplyRow } from '../components/ReplyRow'
 import { MARK, Road, STOP } from '../components/Road'
 import { Sky } from '../components/Sky'
+import { ShrinkButton, SLIM_ACTION, SlimCard } from '../components/SlimCard'
 import { ButtonLink, Pair, Tag, usePageTitle } from '../components/ui'
 import { myChores } from '../lib/chores'
 import { billsForToday, formatAmount, moneyNow } from '../lib/money'
@@ -25,7 +27,7 @@ import { allGoals, changeDeadline, entriesBetween, openDeadlines, saveEntry, sch
 import { changeDraft, hasDraft } from '../lib/draft'
 import { arrangeDay } from '../lib/road'
 import { repeatText } from '../lib/repeats'
-import type { MoodId } from '../lib/moods'
+import { moodOf, type MoodId } from '../lib/moods'
 import { inDays, occasionsForToday, repliesNow, type Occasion } from '../lib/people'
 import { useShows } from '../lib/preferences'
 
@@ -71,9 +73,9 @@ export function Today() {
           {glance.deadline && <Peek area="school" to="/school" label="Next deadline" title={glance.deadline.title} aside={timeLeft(glance.deadline.day, today)} />}
           {glance.money && <Peek area="money" to="/money" label="What's left" title={formatAmount(glance.money.left)} note={glance.money.spentToday ? `${formatAmount(glance.money.spentToday)} spent today` : 'Nothing spent today'} />}
           {glance.goal && <Peek area="goals" to={`/goals/${glance.goal.id}`} label="Goal" title={glance.goal.title}><GoalProgress goal={glance.goal} /></Peek>}
-          {glance.money && <ButtonLink look="secondary" icon="plus" to="/money/new" state={{ from: '/' }} className="mt-4">Add spending</ButtonLink>}
         </section>
       )}
+      <AddButton today={today} />
     </>
   )
 }
@@ -94,6 +96,7 @@ function Day({ today, now }: { today: string; now: string }) {
   const replies = useLiveQuery(() => repliesNow(today), [today])
   const occasions = useLiveQuery(() => occasionsForToday(today), [today])
   const [behind, setBehind] = useState<ReadonlySet<string>>()
+  const [unfolded, setUnfolded] = useState(false)
 
   // All of it loads from the device in a moment, so wait instead of flashing an empty day.
   const ready = schedule && deadlines && tasks && chores && bills && replies && occasions
@@ -111,21 +114,36 @@ function Day({ today, now }: { today: string; now: string }) {
   if (!ready || !behind) return <div className="min-h-96" />
 
   const days = shows('people') ? occasions.today : []
+  const stops = arrangeDay(schedule, loose, now, behind)
+  // What is over folds into one stop. A single one isn't worth folding.
+  const isOver = (stop: (typeof stops)[number]) => (stop.type === 'slot' && stop.when === 'past') || (stop.type === 'loose' && behind.has(stop.item.id))
+  const over = stops.filter(isOver).length
+  const folds = over > 1
   return (
     <section aria-label="Your day">
       <Road>
         {days.map((o) => <OccasionStop key={o.key} occasion={o} />)}
-        {arrangeDay(schedule, loose, now, behind).map((stop) =>
+        {folds && <FoldStop count={over} open={unfolded} onToggle={() => setUnfolded(!unfolded)} />}
+        {stops.filter((stop) => !folds || unfolded || !isOver(stop)).map((stop) =>
           stop.type === 'loose' ? stop.item.row
             : stop.type === 'slot' ? <SlotStop key={stop.slot.key} slot={stop.slot} when={stop.when} />
               : <SunStop key="sun" now={now} empty={!schedule.length && !loose.length && !days.length} />)}
         <DayEnd done={done} all={loose.length} allDone={allDone} calendar={shows('calendar')} />
       </Road>
-      <Pair className="mt-5">
-        <ButtonLink icon="plus" to="/tasks/new">Add a task</ButtonLink>
-        <ButtonLink look="secondary" icon="plus" to="/plans/new" state={{ from: '/' }}>Add a plan</ButtonLink>
-      </Pair>
     </section>
+  )
+}
+
+/** Everything earlier today in one stop, so the road starts at now. */
+function FoldStop({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
+  return (
+    <li className={`flex min-h-13 items-center ${STOP}`}>
+      <span aria-hidden="true" className={MARK}><span className="block size-5 rounded-full border-4 border-page bg-control" /></span>
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-11 items-center gap-1 rounded-control text-caption font-bold text-accent hover:underline">
+        {open ? "Hide what's behind you" : `${count} behind you`}
+        <Icon name="up" className={`size-5 ${open ? '' : 'rotate-180'}`} />
+      </button>
+    </li>
   )
 }
 
@@ -246,27 +264,48 @@ function DeadlineRow({ deadline, today }: { deadline: NamedDeadline; today: stri
   )
 }
 
-/** One tap saves the mood as today's journal entry, and shows it next to the days before. Words can be added after. */
+/** One tap saves the mood as today's journal entry, and the card shrinks to a line. Open again, it shows the last two weeks. */
 function MoodCheckIn({ today }: { today: string }) {
   const entries = useLiveQuery(() => entriesBetween(addDays(today, -13), today), [today])
-  const [tapped, setTapped] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [touched, setTouched] = useState(false)
   if (!entries) return null
   const entry = entries.find((e) => e.day === today)
+  const show = (next: boolean) => {
+    setOpen(next)
+    setTouched(true)
+  }
   const choose = async (mood: MoodId | null) => {
-    setTapped(mood !== null)
+    show(false)
     // Clearing the mood of an entry with no words leaves nothing, so the entry goes too.
     await saveEntry(today, { mood, deletedAt: mood || entry?.text ? null : new Date().toISOString() })
     changeDraft(`journal:${today}`, { mood })
   }
   const unsaved = hasDraft(`journal:${today}`)
+  const mood = moodOf(entry?.mood ?? null)
+  const writing = `/journal/${today}${entry?.text && !unsaved ? '' : '/edit'}`
+  if (mood && !open) return (
+    <SlimCard
+      area="journal"
+      name="Mood"
+      picture={<span className={`grid size-full place-items-center ${mood.id === 1 ? 'text-(--on-low)' : 'text-(--on-mood)'}`} style={{ background: `var(--m${mood.id})` }}><Icon name={mood.icon} /></span>}
+      title={mood.feeling}
+      note={unsaved ? 'Words waiting to be saved' : entry?.text ? 'You wrote about today' : 'Tap to open it again'}
+      onOpen={() => show(true)}
+      focus={touched}
+    >
+      <Link to={writing} state={{ from: '/' }} className={SLIM_ACTION}>{unsaved ? 'Continue' : entry?.text ? 'Read' : 'Write'}</Link>
+    </SlimCard>
+  )
   return (
     <section data-area="journal" className="-mx-2 rounded-[1.625rem] bg-surface p-4 text-ink shadow-[0_0_0_1px_var(--line)]">
+      {mood && <div className="float-right"><ShrinkButton onClick={() => show(false)} /></div>}
       <MoodPicker legend="How are you feeling today?" value={entry?.mood ?? null} onChange={choose} />
-      {tapped
+      {mood
         ? <div className="mt-4"><MoodGraph first={addDays(today, -13)} last={today} entries={entries} title="Your last two weeks" /></div>
         : <MoodWeek today={today} entries={entries} />}
       <Pair className="mt-4">
-        <ButtonLink to={`/journal/${today}${entry?.text && !unsaved ? '' : '/edit'}`} state={{ from: '/' }}>
+        <ButtonLink to={writing} state={{ from: '/' }}>
           {unsaved ? 'Continue writing' : entry?.text ? "Open today's journal" : 'Write about it'}
         </ButtonLink>
         <ButtonLink look="secondary" icon="chart" to="/journal/moods" state={{ from: '/' }}>Mood graph</ButtonLink>

@@ -15,28 +15,30 @@ function sunPlace(now: Date, night: boolean) {
 }
 
 /** The painting itself. It sits at the bottom of whatever holds it, so longer words get more sky. */
-export function Hills({ sun = true, lake }: { sun?: boolean; lake?: number }) {
+export function Hills({ sun = true, lake, low = false }: { sun?: boolean; lake?: number; low?: boolean }) {
   const night = usePreferences().shownMode === 'dark'
   const place = sunPlace(useNow(), night)
   return (
     <div aria-hidden="true" className="absolute inset-0 -z-10 overflow-hidden">
       <div className="absolute inset-x-0 top-0 bottom-3 bg-linear-to-b from-(--sky1) to-(--sky2)" />
-      <div className="absolute inset-x-0 bottom-0 h-[318px]">
+      <div className={`absolute inset-x-0 bottom-0 ${low ? 'h-[180px]' : 'h-[318px]'}`}>
         {STARS.map(([x, y], i) => (
           <span key={x} className="absolute opacity-(--star)" style={{ left: `${x}%`, top: `${y}%` }}>
             <span className="star block size-1 rounded-full bg-(--sun)" style={{ animationDelay: `${i * 300}ms` }} />
           </span>
         ))}
         {sun && (
-          <span className="absolute -ml-12 transition-[top,left] duration-1000 motion-reduce:transition-none" style={place}>
+          <span className={`absolute -ml-12 transition-[top,left] duration-1000 motion-reduce:transition-none ${low ? 'scale-75' : ''}`} style={low ? { ...place, top: place.top / 2 - 34 } : place}>
             <span className="sunrise grid size-24 place-items-center">
               <span className="sun-glow col-start-1 row-start-1 size-24 rounded-full bg-(--sun) opacity-35" />
               <span className="col-start-1 row-start-1 size-16 rounded-full bg-(--sun)" />
             </span>
           </span>
         )}
-        <svg viewBox="0 0 88 42" className="cloud absolute top-[128px] left-[50%] w-[88px] fill-(--sun) opacity-(--cloud)"><path d={CLOUD} /></svg>
-        <svg viewBox="0 0 88 42" className="cloud cloud-slow absolute top-[140px] left-[5%] w-[62px] fill-(--sun) opacity-(--cloud)"><path d={CLOUD} /></svg>
+        {!low && <>
+          <svg viewBox="0 0 88 42" className="cloud absolute top-[128px] left-[50%] w-[88px] fill-(--sun) opacity-(--cloud)"><path d={CLOUD} /></svg>
+          <svg viewBox="0 0 88 42" className="cloud cloud-slow absolute top-[140px] left-[5%] w-[62px] fill-(--sun) opacity-(--cloud)"><path d={CLOUD} /></svg>
+        </>}
         <svg viewBox="0 0 390 318" preserveAspectRatio="none" className="absolute inset-0 size-full">
           {HILLS.slice(0, lake === undefined ? 3 : 2).map((d, i) => <path key={d} d={d} className="hill" style={{ fill: `var(--h${i + 1})`, animationDelay: `${i * 90}ms` }} />)}
           {lake !== undefined && <Lake full={lake} />}
@@ -73,14 +75,14 @@ function useSkyBar() {
 /**
  * The top of a main screen: hills in the color of that part of the app.
  * `big` is the one answer people open the screen for. Without it the title is the big thing.
- * `lake` fills the valley with water, from 0 to 1.
+ * `lake` fills the valley with water, from 0 to 1. `low` is for screens with nothing to say up there, so their list starts sooner.
  */
-export function SkyHeader({ title, big, text, lake }: { title: string; big?: string; text?: ReactNode; lake?: number }) {
+export function SkyHeader({ title, big, text, lake, low = false }: { title: string; big?: string; text?: ReactNode; lake?: number; low?: boolean }) {
   usePageTitle(title)
   useSkyBar()
   return (
-    <header className={`${BLEED} min-h-[318px] pb-[180px]`}>
-      <Hills lake={lake} />
+    <header className={`${BLEED} ${low ? 'min-h-[180px] pb-[100px]' : 'min-h-[318px] pb-[180px]'}`}>
+      <Hills lake={lake} low={low} />
       <h1 className={big ? 'text-row font-bold' : 'text-display tracking-tight'}>{title}</h1>
       {big && <Big>{big}</Big>}
       {text && <p className={`max-w-[15rem] text-[1.1875rem] leading-snug font-bold wrap-anywhere text-balance ${big ? 'mt-2' : 'mt-1'}`}>{text}</p>}

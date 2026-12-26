@@ -48,13 +48,22 @@ console.log(`Cloudflare accepts the key for the project ${project.name}.`)
 // Which version is live, so the same number isn't used twice.
 const { version } = JSON.parse(fs.readFileSync(file('package.json'), 'utf8'))
 const shown = version.replace(/\.0$/, '')
-const read = async (place) => {
-  const response = await fetch(`${live}/${place}`, { cache: 'no-store' })
-  if (!response.ok) throw Error(`${place}: ${response.status}`)
-  return Buffer.from(await response.arrayBuffer())
+/** Tries a few times, because one lost connection shouldn't stop an upload. */
+async function read(place, tries = 4) {
+  try {
+    const response = await fetch(`${live}/${place}`, { cache: 'no-store', signal: AbortSignal.timeout(15_000) })
+    if (!response.ok) throw Error(`${place}: ${response.status}`)
+    return Buffer.from(await response.arrayBuffer())
+  } catch (error) {
+    if (tries <= 1) throw error
+    await wait(2000)
+    return read(place, tries - 1)
+  }
 }
-const page = String(await read('').catch(() => stop("The live app can't be reached.")))
-const code = String(await read(page.match(/assets\/index-[^"]+\.js/)?.[0] ?? stop("The live app's code wasn't found.")))
+// The app's code is in a few files, and sw.js lists them all.
+const list = String(await read('sw.js').catch(() => stop("The live app can't be reached.")))
+const parts = [...new Set(list.match(/assets\/[\w.-]+\.js/g) ?? stop("The live app's code wasn't found."))]
+const code = (await Promise.all(parts.map((part) => read(part))).catch(() => stop("The live app can't be reached."))).join('\n')
 const tags = git('log', '--format=%H', '--', 'package.json').trim().split('\n')
 const versionAt = (commit) => JSON.parse(git('show', `${commit}:package.json`)).version
 const isLive = (number) => new RegExp(`[\`"']${number.replace(/\.0$/, '').replaceAll('.', '\\.')}[\`"']`).test(code)

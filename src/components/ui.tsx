@@ -105,7 +105,10 @@ export function TextArea({ id, label, error, ...input }: TextareaHTMLAttributes<
 export function Select({ id, label, error, ...input }: SelectHTMLAttributes<HTMLSelectElement> & Labelled) {
   return (
     <Labelled id={id} label={label} error={error}>
-      <select {...errorProps(id, error)} className={CONTROL} {...input} />
+      <span className="relative block">
+        <select {...errorProps(id, error)} className={`appearance-none pr-12 ${CONTROL}`} {...input} />
+        <Icon name="up" className="pointer-events-none absolute top-1/2 right-4 size-5 -translate-y-1/2 rotate-180 text-muted" />
+      </span>
     </Labelled>
   )
 }

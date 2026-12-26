@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { MODULES } from '../lib/modules'
 import { isForm } from '../lib/paths'
@@ -88,7 +88,7 @@ export function Shell() {
           className="mx-auto flex max-w-xl flex-col gap-6 px-[min(1.25rem,20px)] pt-(--top) pb-[calc(7rem+env(safe-area-inset-bottom))] outline-none [--top:max(1.5rem,env(safe-area-inset-top))] lg:max-w-2xl lg:pb-10 lg:[--top:2.5rem]"
         >
           <ErrorBoundary key={pathname}>
-            <Outlet />
+            <Suspense fallback={null}><Outlet /></Suspense>
           </ErrorBoundary>
         </main>
       </div>

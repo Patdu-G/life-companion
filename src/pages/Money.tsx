@@ -1,10 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Bills } from '../components/Bills'
 import { Icon } from '../components/Icon'
 import { MoneyRow } from '../components/MoneyRow'
 import { SkyHeader } from '../components/Sky'
-import { ButtonLink, Card, Meter, Pair, StepLink } from '../components/ui'
+import { Button, ButtonLink, Card, Meter, Pair, StepLink } from '../components/ui'
 import { addDays, dayOf, finishText, formatFullDay, formatMonth, monthOf, readDay, useNow } from '../lib/dates'
 import type { Money as Entry } from '../lib/db'
 import { categoryIcon, categoryName, formatAmount, isSavings, limitsNow, moneyBetween, moneyNow, savingsGoals, type SavingsWithMoney } from '../lib/money'
@@ -36,8 +37,8 @@ export function Money() {
       {now !== undefined && goals && (
         <>
           <Bills />
-          <SavingsList goals={goals} today={today} />
           {now && <Month today={today} goals={goals} />}
+          <SavingsList goals={goals} today={today} />
         </>
       )}
     </>
@@ -70,6 +71,9 @@ function SavingsList({ goals, today }: { goals: SavingsWithMoney[]; today: strin
   )
 }
 
+/** How many entries a month shows at first. */
+const FEW = 5
+
 function Month({ today, goals }: { today: string; goals: SavingsWithMoney[] }) {
   const asked = readDay(`${useSearchParams()[0].get('month')}-01`)
   const days = monthOf(asked && asked <= today ? asked : today)
@@ -77,7 +81,16 @@ function Month({ today, goals }: { today: string; goals: SavingsWithMoney[] }) {
   const last = days[days.length - 1]
   const month = useLiveQuery(() => moneyBetween(first, last), [first, last])
   const saved = useLiveQuery(limitsNow)
+  const [all, setAll] = useState('')
   if (!month || !saved) return null
+  // The newest few are enough most of the time. Choosing to see all counts for that month only.
+  const count = month.days.reduce((sum, { rows }) => sum + rows.length, 0)
+  let room = all === first ? count : FEW
+  const listed = month.days.flatMap(({ day, rows }) => {
+    const some = rows.slice(0, room)
+    room -= some.length
+    return some.length ? [{ day, rows: some }] : []
+  })
   // Limits are for the month going on now, so earlier months only show what was spent.
   const isNow = last >= today
   const limits = isNow ? saved : {}
@@ -93,6 +106,19 @@ function Month({ today, goals }: { today: string; goals: SavingsWithMoney[] }) {
           {last < today && <StepLink to={`?month=${addDays(last, 1).slice(0, 7)}`} label="Month after" />}
         </div>
       </div>
+      {month.days.length > 0 && (
+        <Card>
+          <div className="grid gap-4">
+            {listed.map(({ day, rows }) => (
+              <div key={day}>
+                <h3 className="text-caption font-semibold text-muted">{day === today ? 'Today' : day === addDays(today, -1) ? 'Yesterday' : formatFullDay(day, today)}</h3>
+                <ul>{rows.map((row) => <MoneyRow key={row.id} row={row} from={`/money?month=${first.slice(0, 7)}`} title={savingsTitle(row, goals)} />)}</ul>
+              </div>
+            ))}
+          </div>
+          {count > FEW && all !== first && <Button look="quiet" onClick={() => setAll(first)}>Show all {count}</Button>}
+        </Card>
+      )}
       <Card>
         {month.days.length === 0 ? <p className="text-muted">Nothing added for this month.</p> : (
           <dl className="grid gap-2">
@@ -109,18 +135,6 @@ function Month({ today, goals }: { today: string; goals: SavingsWithMoney[] }) {
         )}
         {isNow && <ButtonLink to="/money/limits" look="quiet" className="mt-2 -mb-2">{Object.keys(limits).length ? 'Change monthly limits' : 'Set monthly limits'}</ButtonLink>}
       </Card>
-      {month.days.length > 0 && (
-        <Card>
-          <div className="grid gap-4">
-            {month.days.map(({ day, rows }) => (
-              <div key={day}>
-                <h3 className="text-caption font-semibold text-muted">{day === today ? 'Today' : day === addDays(today, -1) ? 'Yesterday' : formatFullDay(day, today)}</h3>
-                <ul>{rows.map((row) => <MoneyRow key={row.id} row={row} from={`/money?month=${first.slice(0, 7)}`} title={savingsTitle(row, goals)} />)}</ul>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
     </>
   )
 }
