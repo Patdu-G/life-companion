@@ -13,8 +13,8 @@ const pick = (p, id, text) =>
 const at = (p, path) => p.js(`location.pathname===${JSON.stringify(path)}`)
 // Money with nothing in it still offers bills and savings.
 await alex.go('/money', 'How much do you have now?')
-await alex.until('Add a savings goal')
-ok('empty page offers bills and savings', (await alex.sees('Add a bill')) && (await alex.sees('Add a savings goal')))
+await alex.until('Savings goals')
+ok('empty page offers bills and savings', await alex.js(`['Add a bill', 'Add a savings goal'].every((name) => document.querySelector('main a[aria-label="' + name + '"]'))`))
 await alex.shot('empty')
 await alex.audit('empty')
 await alex.click('Add what I have now')

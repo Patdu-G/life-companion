@@ -58,7 +58,7 @@ await me.click('Save')
 await me.until('Lola')
 
 // Replies.
-await me.click('I owe a reply')
+await me.click('Add a reply you owe')
 await me.until('Who is waiting?')
 await me.audit('reply form')
 await me.click('Save')
@@ -67,7 +67,7 @@ await me.set('name', 'mom')
 await me.set('note', 'dinner on Sunday')
 await me.click('Save')
 await me.until('Replies you owe')
-ok('a reply goes to someone already there', await me.js(`[...document.querySelectorAll('main section')].at(-1).querySelectorAll('a').length === 2`))
+ok('a reply goes to someone already there', await me.js(`[...document.querySelectorAll('main section')].at(-1).querySelectorAll('a:not([aria-label])').length === 2`))
 await me.shot('people')
 await me.audit('people')
 

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { fullness } from '../components/Lake'
 import { NightStrip } from '../components/NightStrip'
 import { SkyHeader } from '../components/Sky'
-import { Button, ButtonLink, Card, LinkRow, Pair, StepLink } from '../components/ui'
+import { ButtonLink, Card, LinkRow, Pair, SectionHead, SmallButton, SmallLink, StepLink } from '../components/ui'
 import { addDays, dayOf, formatFullDay, readDay, useNow } from '../lib/dates'
 import { changeWater, FELT, formatLength, glasses, healthOn, mealName, shortLength, workoutsInWeek } from '../lib/health'
 import { usePreferences } from '../lib/preferences'
@@ -44,39 +44,35 @@ export function Health() {
       </div>
 
       <Card>
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4">
-          <h2 className="text-heading">Water</h2>
-          <p role="status" className="text-row font-bold">{goals.water ? `${water} of ${glasses(goals.water)}` : glasses(water)}</p>
-        </div>
-        <Pair>
-          <Button icon="plus" onClick={() => changeWater(day, 1)}>Add a glass</Button>
-          <Button icon="minus" look="secondary" onClick={() => changeWater(day, -1)} disabled={!water}>Take one back</Button>
-        </Pair>
-        {goals.water !== null && water >= goals.water && <p className="mt-2 text-caption font-bold text-accent">Goal reached</p>}
+        <SectionHead title="Water" note={<span role="status">{goals.water ? `${water} of ${glasses(goals.water)}` : glasses(water)}</span>}>
+          <span className="flex gap-2">
+            <SmallButton icon="minus" aria-label="Take one back" onClick={() => changeWater(day, -1)} disabled={!water} />
+            <SmallButton icon="plus" aria-label="Add a glass" onClick={() => changeWater(day, 1)}>Add</SmallButton>
+          </span>
+        </SectionHead>
+        {goals.water !== null && water >= goals.water && <p className="text-caption font-bold text-accent">Goal reached</p>}
       </Card>
 
       <Card>
-        <h2 className="text-heading">Sleep</h2>
-        {sleep ? (
+        <SectionHead title="Sleep">{!sleep && <SmallLink icon="plus" to={form('sleep')} state={{ from }} aria-label="Add sleep">Add</SmallLink>}</SectionHead>
+        {sleep && (
           <Link to={form('sleep')} state={{ from }} className="group mt-3 block rounded-card">
             {/* Without the times, a strip would show a bedtime nobody gave. */}
             {sleep.start && sleep.end && <NightStrip start={sleep.start} end={sleep.end} />}
             <span className="mt-2 block text-row group-hover:underline">{formatLength(sleep.amount ?? 0)}{felt && `, felt ${felt}`}</span>
             <span className="block text-caption text-muted">Tap to change it</span>
           </Link>
-        ) : <ButtonLink look="secondary" icon="plus" to={form('sleep')} state={{ from }} className="mt-3">Add sleep</ButtonLink>}
+        )}
       </Card>
 
       <Card>
-        <h2 className="text-heading">Meals</h2>
+        <SectionHead title="Meals"><SmallLink icon="plus" to={form('meals/new')} state={{ from }} aria-label="Add a meal">Add</SmallLink></SectionHead>
         {meals.map((meal) => <LinkRow key={meal.id} to={form(`meals/${meal.id}`)} from={from} icon="food" title={mealName(meal.part)} note={meal.title} />)}
-        <ButtonLink look="secondary" icon="plus" to={form('meals/new')} state={{ from }} className="mt-3">Add a meal</ButtonLink>
       </Card>
 
       <Card>
-        <h2 className="text-heading">Workouts</h2>
+        <SectionHead title="Workouts"><SmallLink icon="plus" to={form('workouts/new')} state={{ from }} aria-label="Add a workout">Add</SmallLink></SectionHead>
         {workouts.map((workout) => <LinkRow key={workout.id} to={form(`workouts/${workout.id}`)} from={from} icon="workout" title={`${workout.title}, ${formatLength(workout.amount ?? 0)}`} note={workout.note || 'No note'} />)}
-        <ButtonLink look="secondary" icon="plus" to={form('workouts/new')} state={{ from }} className="mt-3">Add a workout</ButtonLink>
         {goals.workouts !== null && <p className="mt-2 text-caption text-muted">{week} of {goals.workouts} {isToday ? 'this' : 'that'} week</p>}
       </Card>
 

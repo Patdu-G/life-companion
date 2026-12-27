@@ -4,7 +4,8 @@ import { Bills } from '../components/Bills'
 import { ChoreRow } from '../components/ChoreRow'
 import { ItemList } from '../components/ItemList'
 import { SkyHeader } from '../components/Sky'
-import { Button, ButtonLink, Card, ErrorText, Field, LinkRow } from '../components/ui'
+import { Icon } from '../components/Icon'
+import { Button, Card, ErrorText, Field, LinkRow, SectionHead, SmallLink } from '../components/ui'
 import { useAccount } from '../lib/account'
 import { allChores } from '../lib/chores'
 import { dayOf, useNow } from '../lib/dates'
@@ -34,12 +35,12 @@ export function Home() {
         <>
           <Chores family={family} />
           <ItemList list={GROCERIES} family={family} heading="Groceries" />
-          <MoreLists />
           <Bills family={family} />
-          <Card>
-            <LinkRow to="/home/family" icon="people" title="Family" note={family.members.length > 1 ? `Shared by ${new Intl.ListFormat('en-US').format(family.members.map((m) => m.name))}` : 'Only you so far'} />
-            {family.members.length === 1 && <ButtonLink to="/home/family" look="secondary" className="mt-3">Invite your family</ButtonLink>}
-          </Card>
+          <MoreLists />
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-[1_1_11.5rem]"><LinkRow to="/home/family" icon="people" title="Family" note={family.members.length > 1 ? `Shared by ${new Intl.ListFormat('en-US').format(family.members.map((m) => m.name))}` : 'Only you so far'} /></div>
+            {family.members.length === 1 && <SmallLink to="/home/family" aria-label="Invite your family">Invite</SmallLink>}
+          </div>
         </>
       )}
     </>
@@ -116,20 +117,21 @@ function Chores({ family }: { family: Family }) {
 
   return (
     <Card>
-      <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <h2 className="text-heading">Chores</h2>
-        {now.length > 0 && <p className="text-caption text-muted">{left ? `${left} to do` : 'All done'}</p>}
-      </div>
+      <SectionHead title="Chores" note={now.length > 0 && (left ? `${left} to do` : 'All done')}>
+        <SmallLink icon="plus" to="/home/chores/new" aria-label="Add a chore">Add</SmallLink>
+      </SectionHead>
       {now.length > 0
         ? <ul className="mt-1">{now.map((c) => <ChoreRow key={c.id} chore={c} family={family} today={today} from="/home" />)}</ul>
         : <p className="mt-1 text-muted">{later.length ? 'Nothing to do today.' : 'Nothing to do yet. Add the first chore, like taking out the trash.'}</p>}
       {later.length > 0 && (
         <>
-          <Button look="quiet" aria-expanded={showLater} onClick={() => setShowLater(!showLater)}>{showLater ? 'Hide coming up' : `Show ${later.length} coming up`}</Button>
+          <button type="button" aria-expanded={showLater} onClick={() => setShowLater(!showLater)} className="flex min-h-11 items-center gap-1 rounded-control text-caption font-bold text-accent hover:underline">
+            {showLater ? 'Hide coming up' : `${later.length} coming up`}
+            <Icon name="up" className={`size-5 ${showLater ? '' : 'rotate-180'}`} />
+          </button>
           {showLater && <ul>{later.map((c) => <ChoreRow key={c.id} chore={c} family={family} today={today} from="/home" />)}</ul>}
         </>
       )}
-      <ButtonLink icon="plus" to="/home/chores/new" className="mt-3">Add a chore</ButtonLink>
     </Card>
   )
 }
@@ -141,10 +143,9 @@ function MoreLists() {
   const left = (list: string) => (waiting[list] ? `${waiting[list]} left` : 'Nothing waiting')
   return (
     <Card>
-      <h2 className="text-heading">More lists</h2>
+      <SectionHead title="More lists"><SmallLink icon="plus" to="/home/lists/new" aria-label="Add a list">Add</SmallLink></SectionHead>
       <LinkRow to={`/home/lists/${THINGS}`} icon="cart" title="Things to buy" note={waiting[THINGS] ? left(THINGS) : 'Bigger things for the house'} />
       {lists.map((list) => <LinkRow key={list.id} to={`/home/lists/${list.id}`} icon="list" title={list.title} note={left(list.id)} />)}
-      <ButtonLink icon="plus" to="/home/lists/new" look="secondary" className="mt-3">Make a list</ButtonLink>
     </Card>
   )
 }

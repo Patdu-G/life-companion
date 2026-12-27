@@ -20,7 +20,7 @@ export function Settings() {
   const saved = lastBackup()
   return (
     <>
-      <SkyHeader title="Settings" low />
+      <SkyHeader title="Settings" />
       {account.status === 'signedIn' && <AccountCard account={account.account} />}
       <Card>
         {account.status === 'signedIn' && <LinkRow to="/settings/name" icon="person" title="Your name" note={name} />}

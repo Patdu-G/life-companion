@@ -80,6 +80,12 @@ export const formatShortDay = (day: string) =>
 export const formatTime = (time: string) =>
   toDate('2000-01-01', time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 
+/** From one time to another, saying AM or PM once when it's the same: "5:00 to 7:00 PM". */
+export function formatTimes(start: string, end: string) {
+  const [from, to] = [formatTime(start), formatTime(end)]
+  return `${from.slice(-2) === to.slice(-2) ? from.replace(/\s\w+$/, '') : from} to ${to}`
+}
+
 /** The current time, kept fresh so the day changes at midnight and after the phone wakes up. */
 export function useNow() {
   const [now, setNow] = useState(() => new Date())

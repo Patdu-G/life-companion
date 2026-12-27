@@ -1,4 +1,4 @@
-import { RIDGE, ridgeAt, SCENE } from './hills'
+import { HILLS_HEIGHT, RIDGE, ridgeAt, SCENE } from './hills'
 
 // Today is drawn as a road. This file decides what stands where on it, and draws it.
 
@@ -49,11 +49,12 @@ const STEP = 3
  */
 export function drawRoad({ height, left, across }: { height: number; left: number; across: number }) {
   const toScene = (x: number) => ((left + x) / across) * SCENE.width
-  const top = Math.min(ridgeAt(toScene(START)) - SCENE.height - 6, -80)
+  const fromFoot = (y: number) => (y / SCENE.height - 1) * HILLS_HEIGHT
+  const top = Math.min(fromFoot(ridgeAt(toScene(START))) - 6, -50)
   const near = (y: number) => Math.min(1, Math.max(0, (y - top) / (FULL - top)))
   const center = (y: number) => {
     const u = near(y)
-    return 40 + Math.sin(((y - FULL) / 57) * 1.05 + 0.4) * 18 * u + (1 - u) ** 1.5 * (START - 40) + Math.sin(u * Math.PI * 2.6) * 74 * (1 - u) ** 0.8
+    return 40 + Math.sin(((y - FULL) / 57) * 1.05 + 0.4) * 18 * u + (1 - u) ** 2.2 * (START - 40) + Math.sin(u * Math.PI * 2) * 16 * (1 - u)
   }
   const width = (y: number) => 1.6 + 12 * near(y) ** 1.25
 
@@ -82,6 +83,6 @@ export function drawRoad({ height, left, across }: { height: number; left: numbe
     start = i
     run = 0
   }
-  const horizon = RIDGE.map(([x, y]) => `${((x / SCENE.width) * across - left).toFixed(1)} ${(y - SCENE.height).toFixed(1)}`)
+  const horizon = RIDGE.map(([x, y]) => `${((x / SCENE.width) * across - left).toFixed(1)} ${fromFoot(y).toFixed(1)}`)
   return { road: shape(0, line.length, 1), dashes, ground: `M${horizon.join('L')}V${height}H${-left}Z`, center }
 }

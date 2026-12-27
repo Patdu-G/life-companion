@@ -144,7 +144,11 @@ export async function start(name, build = 'app') {
       if (!found) await giveUp(`${who} can press "${text}", but there was: ${await js('document.body.innerText')}`)
       await w(300)
     }
+    /** Waits for the field first, because a heading can be there a moment before its form. */
     const set = async (id, value) => {
+      const there = () => js(`!!document.getElementById('${id}')`)
+      for (let i = 0; i < 60 && !(await there()); i++) await w(100)
+      if (!(await there())) await giveUp(`${who} finds the field "${id}", but there was: ${await js('location.pathname')}`)
       await js(`(() => {
         const field = document.getElementById('${id}')
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(value)})

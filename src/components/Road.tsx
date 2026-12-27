@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { drawRoad } from '../lib/road'
-import { SCENE } from '../lib/hills'
+import { HILLS_HEIGHT } from '../lib/hills'
 
 const OnRoad = createContext(false)
 /** True for rows that stand on Today's road, where the tick box sits on the road itself. */
@@ -41,7 +41,7 @@ export function Road({ children }: { children: ReactNode }) {
   return (
     <div className="relative -mt-6">
       {drawn && (
-        <svg aria-hidden="true" width={size.across} height={size.height + SCENE.height} viewBox={`${-size.left} ${-SCENE.height} ${size.across} ${size.height + SCENE.height}`} className="pointer-events-none absolute max-w-none" style={{ left: -size.left, top: -SCENE.height }}>
+        <svg aria-hidden="true" width={size.across} height={size.height + HILLS_HEIGHT} viewBox={`${-size.left} ${-HILLS_HEIGHT} ${size.across} ${size.height + HILLS_HEIGHT}`} className="pointer-events-none absolute max-w-none" style={{ left: -size.left, top: -HILLS_HEIGHT }}>
           <clipPath id="ground"><path d={drawn.ground} /></clipPath>
           <g clipPath="url(#ground)">
             <path d={drawn.road} className="fill-(--trail)" />

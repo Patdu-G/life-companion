@@ -6,7 +6,7 @@ import { addItem, boughtBefore, changeItem, clearTicked, GROCERIES, kindOf, list
 import type { Family } from '../lib/sync'
 import { CheckRow } from './CheckRow'
 import { useToast } from './Toast'
-import { Button, Card, Field } from './ui'
+import { Button, Card, Field, SectionHead, SmallButton } from './ui'
 
 /** What each kind of list asks for and says. */
 export const WORDS = {
@@ -31,9 +31,12 @@ export function ItemList({ list, family, heading }: { list: string; family: Fami
   const [link, setLink] = useState('')
   const [errors, setErrors] = useState<{ title?: string; link?: string }>({})
   const [all, setAll] = useState(false)
+  // On Home the form stays out of the way until someone wants it, and then open so they can add a few things in a row.
+  const [open, setOpen] = useState(false)
   const Again = heading ? 'h3' : 'h2'
   if (!items || !before) return null
   const left = items.filter((item) => !item.tickedBy).length
+  const count = items.length > 0 && (left ? `${left} ${words.left}` : 'All done')
 
   const add = async (what: string, amount: string, more?: Pick<Item, 'price' | 'link'>) => {
     try {
@@ -62,14 +65,42 @@ export function ItemList({ list, family, heading }: { list: string; family: Fami
     toast({ text: ids.length === 1 ? '1 item cleared' : `${ids.length} items cleared`, undo: () => putBack(ids) })
   }
 
-  return (
-    <Card>
-      {(heading || items.length > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-3">
-          {heading && <h2 className="text-heading">{heading}</h2>}
-          {items.length > 0 && <p className="text-caption text-muted">{left ? `${left} ${words.left}` : 'All done'}</p>}
+  const adding = (
+    <>
+      <form onSubmit={submit} noValidate className="grid gap-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-3">
+          <Field id="item" label={words.what} autoFocus={!!heading} value={title} onChange={(e) => setTitle(e.target.value)} error={errors.title} maxLength={200} autoComplete="off" enterKeyHint="done" />
+          <Field id="extra" label={words.extra} value={extra} onChange={(e) => setExtra(e.target.value)} maxLength={100} autoComplete="off" enterKeyHint="done" />
+        </div>
+        {kind === THINGS && <LinkField value={link} onChange={setLink} error={errors.link} />}
+        <Button type="submit" look={heading || !items.length ? 'primary' : 'secondary'}>Add to the list</Button>
+      </form>
+      {words.again && before.length > 0 && (
+        <div className="mt-4">
+          <Again className="text-caption font-semibold">{words.again}</Again>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {before.slice(0, all ? undefined : FEW).map((item) => (
+              <button key={item.id} type="button" onClick={() => add(item.title, item.amount)} aria-label={`Add ${item.title} again`} className="min-h-11 max-w-full rounded-control bg-accent-soft px-4 py-2 text-caption font-bold text-accent wrap-anywhere hover:underline">
+                {item.title}
+              </button>
+            ))}
+          </div>
+          {before.length > FEW && !all && <Button look="quiet" onClick={() => setAll(true)}>Show all {before.length}</Button>}
         </div>
       )}
+    </>
+  )
+
+  return (
+    <Card>
+      {heading ? (
+        <SectionHead title={heading} note={count}>
+          {open
+            ? <SmallButton aria-expanded="true" aria-label="Done adding" onClick={() => { setOpen(false); setErrors({}) }}>Done</SmallButton>
+            : <SmallButton icon="plus" aria-expanded="false" aria-label={`Add ${heading.toLowerCase()}`} onClick={() => setOpen(true)}>Add</SmallButton>}
+        </SectionHead>
+      ) : count && <p className="text-caption text-muted">{count}</p>}
+      {heading && open && <div className="mt-1 mb-2 rounded-card bg-surface p-3.5 shadow-[0_0_0_1px_var(--line)]">{adding}</div>}
       {items.length > 0 ? (
         <ul className="mt-1">
           {items.map((item) => {
@@ -92,29 +123,7 @@ export function ItemList({ list, family, heading }: { list: string; family: Fami
         </ul>
       ) : <p className={`text-muted ${heading ? 'mt-1' : ''}`}>{words.empty}</p>}
       {left < items.length && <Button look="quiet" onClick={clear}>Clear ticked</Button>}
-
-      <form onSubmit={submit} noValidate className="mt-3 grid gap-3 border-t border-line pt-4">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-3">
-          <Field id="item" label={words.what} value={title} onChange={(e) => setTitle(e.target.value)} error={errors.title} maxLength={200} autoComplete="off" enterKeyHint="done" />
-          <Field id="extra" label={words.extra} value={extra} onChange={(e) => setExtra(e.target.value)} maxLength={100} autoComplete="off" enterKeyHint="done" />
-        </div>
-        {kind === THINGS && <LinkField value={link} onChange={setLink} error={errors.link} />}
-        <Button type="submit" look={items.length ? 'secondary' : 'primary'}>Add to the list</Button>
-      </form>
-
-      {words.again && before.length > 0 && (
-        <div className="mt-4">
-          <Again className="text-caption font-semibold">{words.again}</Again>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {before.slice(0, all ? undefined : FEW).map((item) => (
-              <button key={item.id} type="button" onClick={() => add(item.title, item.amount)} aria-label={`Add ${item.title} again`} className="min-h-11 max-w-full rounded-control bg-accent-soft px-4 py-2 text-caption font-bold text-accent wrap-anywhere hover:underline">
-                {item.title}
-              </button>
-            ))}
-          </div>
-          {before.length > FEW && !all && <Button look="quiet" onClick={() => setAll(true)}>Show all {before.length}</Button>}
-        </div>
-      )}
+      {!heading && <div className="mt-3 border-t border-line pt-4">{adding}</div>}
     </Card>
   )
 }

@@ -5,7 +5,7 @@ import { Bills } from '../components/Bills'
 import { Icon } from '../components/Icon'
 import { MoneyRow } from '../components/MoneyRow'
 import { SkyHeader } from '../components/Sky'
-import { Button, ButtonLink, Card, Meter, Pair, StepLink } from '../components/ui'
+import { Button, ButtonLink, Card, Meter, Pair, SectionHead, SmallLink, StepLink } from '../components/ui'
 import { addDays, dayOf, finishText, formatFullDay, formatMonth, monthOf, readDay, useNow } from '../lib/dates'
 import type { Money as Entry } from '../lib/db'
 import { categoryIcon, categoryName, formatAmount, isSavings, limitsNow, moneyBetween, moneyNow, savingsGoals, type SavingsWithMoney } from '../lib/money'
@@ -48,7 +48,7 @@ export function Money() {
 function SavingsList({ goals, today }: { goals: SavingsWithMoney[]; today: string }) {
   return (
     <Card>
-      <h2 className="text-heading">Savings goals</h2>
+      <SectionHead title="Savings goals"><SmallLink icon="plus" to="/money/savings/new" aria-label="Add a savings goal">Add</SmallLink></SectionHead>
       {goals.length === 0 && <p className="mt-1 text-muted">Saving up for something? Set money aside here, so it isn't counted in what's left.</p>}
       <ul>
         {goals.map((goal) => (
@@ -66,7 +66,6 @@ function SavingsList({ goals, today }: { goals: SavingsWithMoney[]; today: strin
           </li>
         ))}
       </ul>
-      <ButtonLink icon="plus" to="/money/savings/new" look="secondary" className="mt-3">Add a savings goal</ButtonLink>
     </Card>
   )
 }

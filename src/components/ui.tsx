@@ -64,6 +64,30 @@ export function ButtonLink({ look = 'primary', icon, className = '', children, .
   return <Link className={`${BUTTON} ${LOOKS[look]} ${className}`} {...props}>{icon && <Icon name={icon} className="size-5" />}{children}</Link>
 }
 
+const SMALL = 'flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-control bg-accent-soft px-3.5 text-caption font-bold text-accent hover:underline disabled:opacity-50'
+
+/** For next to a heading or a row. The word is short, so give it an aria-label that starts with it and says the rest. */
+export function SmallButton({ icon, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: IconName }) {
+  return <button type="button" className={SMALL} {...props}>{icon && <Icon name={icon} className="size-5" />}{children}</button>
+}
+
+export function SmallLink({ icon, children, ...props }: LinkProps & { icon?: IconName }) {
+  return <Link className={SMALL} {...props}>{icon && <Icon name={icon} className="size-5" />}{children}</Link>
+}
+
+/** A heading with a few words about its list, and what you can do with it on the right. With very big words that moves below. */
+export function SectionHead({ title, note, children }: { title: ReactNode; note?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex min-w-0 flex-[1_1_8.5rem] flex-wrap items-baseline gap-x-2.5">
+        <h2 className="text-heading wrap-anywhere">{title}</h2>
+        {note && <p className="text-caption text-muted">{note}</p>}
+      </div>
+      {children}
+    </div>
+  )
+}
+
 const CONTROL = 'block min-h-13 w-full min-w-0 rounded-control border-[1.5px] border-control bg-surface px-4 py-3 text-row text-ink aria-invalid:border-late'
 type Labelled = { id: string; label: string; error?: string }
 const errorProps = (id: string, error?: string) => ({
@@ -141,7 +165,7 @@ export function Segmented<T extends string>({ name, legend, options, value, onCh
 /** Moves a week or month back or forward by changing only the address. */
 export function StepLink({ to, label, back = false }: { to: string; label: string; back?: boolean }) {
   return (
-    <Link to={{ search: to }} replace aria-label={label} className="grid size-[min(2.75rem,52px)] place-items-center rounded-control text-accent hover:bg-accent-soft">
+    <Link to={{ search: to }} replace aria-label={label} className="grid size-[min(2.75rem,52px)] shrink-0 place-items-center rounded-control text-accent hover:bg-accent-soft">
       <Icon name={back ? 'back' : 'chevron-right'} />
     </Link>
   )

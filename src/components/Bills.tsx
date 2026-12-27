@@ -7,7 +7,7 @@ import { repeatText } from '../lib/repeats'
 import type { Family } from '../lib/sync'
 import { CheckRow } from './CheckRow'
 import { useToast } from './Toast'
-import { ButtonLink, Card } from './ui'
+import { Card, SectionHead, SmallLink } from './ui'
 
 /** A person's own bills, or the household ones when there's a family. */
 export function Bills({ family }: { family?: Family }) {
@@ -18,14 +18,12 @@ export function Bills({ family }: { family?: Family }) {
   const toPay = bills.filter((bill) => !bill.doneOn && bill.day.slice(0, 7) <= today.slice(0, 7)).reduce((sum, bill) => sum + bill.amount, 0)
   return (
     <Card>
-      <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <h2 className="text-heading">{family ? 'Household bills' : 'Bills'}</h2>
-        {bills.length > 0 && <p className="text-right text-caption text-muted">{toPay ? `${formatAmount(toPay)} to pay this month` : 'All paid this month'}</p>}
-      </div>
+      <SectionHead title={family ? 'Household bills' : 'Bills'} note={bills.length > 0 && (toPay ? `${formatAmount(toPay)} to pay this month` : 'All paid this month')}>
+        <SmallLink icon="plus" to={family ? '/home/bills/new' : '/money/bills/new'} aria-label="Add a bill">Add</SmallLink>
+      </SectionHead>
       {bills.length > 0
         ? <ul className="mt-1">{bills.map((bill) => <BillRow key={bill.id} bill={bill} family={family} today={today} from={family ? '/home' : '/money'} />)}</ul>
         : <p className="mt-1 text-muted">{family ? 'Add the bills your family pays, like water and electricity. Everyone sees who paid.' : 'Add what you pay for yourself, like your phone plan. Only you can see these.'}</p>}
-      <ButtonLink to={family ? '/home/bills/new' : '/money/bills/new'} look="secondary" icon="plus" className="mt-3">Add a bill</ButtonLink>
     </Card>
   )
 }

@@ -5,6 +5,8 @@ export const HILLS = [
   'M0 268C90 226 170 268 250 262S350 246 390 256V315H0Z',
 ]
 export const SCENE = { width: 390, height: 318 }
+/** How tall the scene is drawn on every screen. */
+export const HILLS_HEIGHT = 160
 
 type Point = [number, number]
 const bend = ([a, b, c, d]: Point[], t: number): Point => {
@@ -17,7 +19,7 @@ export const RIDGE: Point[] = [
   [[190, 208], [260, 240], [320, 150], [390, 190]] as Point[],
 ].flatMap((curve, part) => Array.from({ length: 25 }, (_, i) => bend(curve, i / 24)).slice(part))
 
-/** How high the back hill is at a point across, from 0 to 390. */
+/** How far down the back hill starts at a point across, from 0 to 390. */
 export function ridgeAt(x: number) {
   const i = Math.max(1, RIDGE.findIndex(([px]) => px >= x))
   const [[x0, y0], [x1, y1]] = [RIDGE[i - 1], RIDGE[i]]

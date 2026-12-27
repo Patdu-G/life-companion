@@ -52,6 +52,7 @@ await me.click('Save')
 await me.until('Replies you owe')
 
 await picture('today', '/', 'Good morning')
+await picture('calendar', '/calendar', 'after this week')
 await picture('health', '/health', 'slept last night')
 await picture('people', '/people', 'Everyone')
 await picture('money', '/money', "What's left")

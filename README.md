@@ -15,7 +15,7 @@ I made it for my family. It had to be simple enough for people who aren't into t
   <img src="docs/images/health.png" width="24%" alt="Health screen, with last night's sleep and a lake between hills that fills with every glass of water">
 </p>
 <p>
-  <img src="docs/images/people.png" width="24%" alt="People screen, with the next birthday and a reply to send">
+  <img src="docs/images/calendar.png" width="24%" alt="Calendar screen, with the week on top and what is coming listed by day">
   <img src="docs/images/money.png" width="24%" alt="Money screen, with what's left and the bills to pay">
   <img src="docs/images/school-dark.png" width="24%" alt="School in dark mode, with deadlines and subjects">
   <img src="docs/images/home-dark.png" width="24%" alt="Home in dark mode, with shared chores and groceries">
@@ -28,7 +28,7 @@ I made it for my family. It had to be simple enough for people who aren't into t
 ## What it does
 
 - **Today:** the whole day as a winding road, with plans, tasks, chores and bills in order and the sun at the time it is now. What's over folds away, and one Add button is always in reach.
-- **Calendar:** a week or month of plans, classes and due dates.
+- **Calendar:** a week or month of plans, classes and due dates, one line per thing. What comes later folds away, but always says what's next.
 - **School:** subjects with weekly class times, notes and deadlines.
 - **Journal:** one entry a day with a mood. The month is drawn as hills, taller on better days, and a graph shows moods over time.
 - **Goals:** steps that can be sent to a day as tasks.

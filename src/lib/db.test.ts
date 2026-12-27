@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, test } from 'vitest'
-import { addDays, daysBetween, endAfter, monthOf, readDay, weekOf } from './dates'
+import { addDays, daysBetween, endAfter, formatTimes, monthOf, readDay, weekOf } from './dates'
 import { addDeadline, addGoal, addPlan, addStep, addSubject, addTask, allGoals, allSubjects, changeDeadline, changeGoal, changeTask, changeEntry, classSlots, db, deleteTask, entriesBetween, itemsByDay, newId, openDeadlines, restoreTask, saveEntry, scheduleForDay, setSkipped, tasksForToday } from './db'
 
 const MON = '2026-12-21'
@@ -177,4 +177,11 @@ test('a step finished early leaves the later day it was planned for', async () =
   await changeTask(step.id, { day: WED, doneOn: TUE })
   expect(await itemsByDay(WED, WED, TUE)).toEqual({})
   expect(await titles(WED)).toEqual([])
+})
+
+test('a time range says AM or PM once when both are the same', () => {
+  const plain = (text: string) => text.replace(/\s/g, ' ')
+  expect(plain(formatTimes('17:00', '19:00'))).toBe('5:00 to 7:00 PM')
+  expect(plain(formatTimes('11:00', '13:30'))).toBe('11:00 AM to 1:30 PM')
+  expect(plain(formatTimes('00:15', '09:00'))).toBe('12:15 to 9:00 AM')
 })

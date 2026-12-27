@@ -9,7 +9,7 @@ export function More() {
   const others = MODULES.filter((m) => !tabs.includes(m.id) && !hidden.includes(m.id)).sort((a, b) => Number(b.id === 'home') - Number(a.id === 'home'))
   return (
     <>
-      <SkyHeader title="More" low />
+      <SkyHeader title="More" />
       {others.length > 0 && (
         <Card>
           {others.map((m) => (

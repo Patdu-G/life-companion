@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { DeadlineList } from '../components/DeadlineList'
 import { SkyHeader } from '../components/Sky'
-import { ButtonLink, Card, LinkRow } from '../components/ui'
+import { ButtonLink, Card, LinkRow, SectionHead, SmallLink } from '../components/ui'
 import { dayOf, formatTime, formatWeekdays, shortWhen, useNow } from '../lib/dates'
 import { allSubjects, openDeadlines, type Subject } from '../lib/db'
 
@@ -20,20 +20,17 @@ export function School() {
       {subjects && deadlines && (
         <>
           <Card>
-            <h2 className="text-heading">Deadlines</h2>
+            <SectionHead title="Deadlines"><SmallLink icon="plus" to="/school/deadlines/new" state={{ from: '/school' }} aria-label="Add a deadline">Add</SmallLink></SectionHead>
             {deadlines.length > 0
               ? <DeadlineList deadlines={deadlines} today={today} from="/school" showSubject />
               : <p className="mt-1 text-muted">Nothing due. Add a project, a quiz or an exam.</p>}
-            <ButtonLink look={subjects.length ? 'primary' : 'secondary'} icon="plus" to="/school/deadlines/new" state={{ from: '/school' }} className="mt-3">Add a deadline</ButtonLink>
           </Card>
           <Card>
-            <h2 className="text-heading">Subjects</h2>
+            <SectionHead title="Subjects">{subjects.length > 0 && <SmallLink icon="plus" to="/school/subjects/new" aria-label="Add a subject">Add</SmallLink>}</SectionHead>
             {subjects.length > 0
               ? subjects.map((s) => <LinkRow key={s.id} to={`/school/subjects/${s.id}`} icon="school" title={s.title} note={summary(s)} />)
               : <p className="mt-1 text-muted">Add each subject once. Its classes then repeat every week in Today and Calendar.</p>}
-            <ButtonLink look={subjects.length ? 'secondary' : 'primary'} icon="plus" to="/school/subjects/new" className="mt-3">
-              {subjects.length ? 'Add a subject' : 'Add your first subject'}
-            </ButtonLink>
+            {subjects.length === 0 && <ButtonLink icon="plus" to="/school/subjects/new" className="mt-3">Add your first subject</ButtonLink>}
           </Card>
         </>
       )}

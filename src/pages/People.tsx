@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ReplyRow } from '../components/ReplyRow'
 import { SkyHeader } from '../components/Sky'
-import { ButtonLink, Card, LinkRow, Pair } from '../components/ui'
+import { ButtonLink, Card, LinkRow, SectionHead, SmallLink } from '../components/ui'
 import { dayOf, formatDay, shortWhen, useNow } from '../lib/dates'
 import { peopleByNext, repliesNow } from '../lib/people'
 
@@ -19,21 +19,18 @@ export function People() {
             <Card>
               <h2 className="text-heading">Who do you want to remember?</h2>
               <p className="mt-1 text-muted">Add birthdays and other yearly days, and we'll tell you a week before. Only you can see this, even in a family.</p>
+              <ButtonLink icon="plus" to="/people/new" className="mt-3">Add someone</ButtonLink>
             </Card>
           )}
-          {replies.length > 0 && (
-            <Card>
-              <h2 className="text-heading">Replies you owe</h2>
-              <ul className="mt-1">{replies.map((person) => <ReplyRow key={person.id} person={person} today={today} from="/people" />)}</ul>
-            </Card>
-          )}
-          <Pair>
-            <ButtonLink icon="plus" to="/people/new">Add someone</ButtonLink>
-            <ButtonLink icon="plus" look="secondary" to="/people/reply" state={{ from: '/people' }}>I owe a reply</ButtonLink>
-          </Pair>
+          <Card>
+            <SectionHead title="Replies you owe"><SmallLink icon="plus" to="/people/reply" state={{ from: '/people' }} aria-label="Add a reply you owe">Add</SmallLink></SectionHead>
+            {replies.length > 0
+              ? <ul className="mt-1">{replies.map((person) => <ReplyRow key={person.id} person={person} today={today} from="/people" />)}</ul>
+              : <p className="mt-1 text-muted">Nobody is waiting for you.</p>}
+          </Card>
           {people.length > 0 && (
             <Card>
-              <h2 className="text-heading">Everyone</h2>
+              <SectionHead title="Everyone"><SmallLink icon="plus" to="/people/new" aria-label="Add someone">Add</SmallLink></SectionHead>
               {people.map((person) => (
                 <LinkRow
                   key={person.id}
